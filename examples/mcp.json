@@ -1,0 +1,9 @@
+{
+ "mcpServers": {
+   "lumen": {
+     "command": "/absolute/path/to/lumen-mcp",
+     "args": [],
+     "env": { "LUMEN_PERMISSION": "read", "LUMEN_AGENT": "research" }
+   }
+ }
+}

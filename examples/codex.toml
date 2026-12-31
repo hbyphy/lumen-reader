@@ -1,0 +1,6 @@
+[mcp_servers.lumen]
+command = "/absolute/path/to/lumen-mcp"
+args = []
+[mcp_servers.lumen.env]
+LUMEN_PERMISSION = "read"
+LUMEN_AGENT = "codex"

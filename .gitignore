@@ -1,0 +1,10 @@
+/target
+/node_modules
+/dist
+/.build
+/release
+/desktop/gen
+.DS_Store
+*.sqlite*
+*.db*
+.env*

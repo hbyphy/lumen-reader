@@ -1,0 +1,4503 @@
+[
+  {
+    "name": "list_books",
+    "cli": "books list",
+    "description": "查询书库",
+    "level": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "offset": {
+          "type": "integer",
+          "description": "跳过结果数",
+          "examples": [
+            0
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "limit": {
+          "type": "integer",
+          "description": "返回条数，默认100，检索默认30",
+          "examples": [
+            20
+          ],
+          "minimum": 1,
+          "maximum": 50000
+        },
+        "filter": {
+          "type": "string",
+          "description": "包含字符串",
+          "examples": [
+            "文学"
+          ]
+        },
+        "sort": {
+          "type": "string",
+          "description": "排序字段",
+          "examples": [
+            "title"
+          ]
+        },
+        "desc": {
+          "type": "boolean",
+          "description": "降序",
+          "examples": [
+            true
+          ]
+        },
+        "favorite": {
+          "type": "boolean",
+          "description": "收藏",
+          "examples": [
+            true
+          ]
+        },
+        "tags": {
+          "type": "string",
+          "description": "逗号分隔标签",
+          "examples": [
+            "海岛,文学"
+          ]
+        },
+        "category": {
+          "type": "string",
+          "description": "分类",
+          "examples": [
+            "小说"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "description": "阅读状态",
+          "examples": [
+            "reading"
+          ],
+          "enum": [
+            "unread",
+            "reading",
+            "finished",
+            "paused"
+          ]
+        },
+        "author": {
+          "type": "string",
+          "description": "作者",
+          "examples": [
+            "林泊舟"
+          ]
+        },
+        "rating": {
+          "type": "integer",
+          "description": "星级",
+          "examples": [
+            4
+          ],
+          "minimum": 0,
+          "maximum": 5
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": []
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "book_id": {
+                "type": "integer"
+              },
+              "title": {
+                "type": "string"
+              },
+              "author": {
+                "type": "string"
+              },
+              "format": {
+                "type": "string"
+              },
+              "category": {
+                "type": "string"
+              },
+              "tags": {
+                "type": "string"
+              },
+              "favorite": {
+                "type": "boolean"
+              },
+              "rating": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "length": {
+                "type": "integer"
+              },
+              "guarded": {
+                "type": "boolean"
+              },
+              "created": {
+                "type": "integer"
+              },
+              "pos": {
+                "type": "integer"
+              },
+              "recent": {
+                "type": "integer"
+              },
+              "has_cover": {
+                "type": "boolean"
+              },
+              "finished": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "book_id",
+              "title",
+              "author",
+              "format",
+              "category",
+              "tags",
+              "favorite",
+              "rating",
+              "status",
+              "length",
+              "guarded",
+              "created",
+              "pos",
+              "recent",
+              "has_cover",
+              "finished"
+            ]
+          }
+        },
+        "total": {
+          "type": "integer"
+        },
+        "has_more": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "total",
+        "has_more"
+      ]
+    },
+    "example": {}
+  },
+  {
+    "name": "get_book",
+    "cli": "books info",
+    "description": "读取元数据",
+    "level": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer",
+          "description": "图书编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        },
+        "format": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "string"
+        },
+        "favorite": {
+          "type": "boolean"
+        },
+        "rating": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string"
+        },
+        "length": {
+          "type": "integer"
+        },
+        "guarded": {
+          "type": "boolean"
+        },
+        "created": {
+          "type": "integer"
+        },
+        "pos": {
+          "type": "integer"
+        },
+        "recent": {
+          "type": "integer"
+        },
+        "has_cover": {
+          "type": "boolean"
+        },
+        "finished": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id",
+        "title",
+        "author",
+        "format",
+        "category",
+        "tags",
+        "favorite",
+        "rating",
+        "status",
+        "length",
+        "guarded",
+        "created",
+        "pos",
+        "recent",
+        "has_cover",
+        "finished"
+      ]
+    },
+    "example": {
+      "book_id": 1
+    }
+  },
+  {
+    "name": "get_cover",
+    "cli": "books cover",
+    "description": "读取封面",
+    "level": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer",
+          "description": "图书编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "cover": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "cover"
+      ]
+    },
+    "example": {
+      "book_id": 1
+    }
+  },
+  {
+    "name": "import_book",
+    "cli": "books import",
+    "description": "导入文件或目录",
+    "level": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "本地路径",
+          "examples": [
+            "/tmp/book.txt"
+          ]
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer"
+        },
+        "duplicate": {
+          "type": "boolean"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "book_id": {
+                "type": "integer"
+              },
+              "duplicate": {
+                "type": "boolean"
+              },
+              "error": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": []
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": []
+    },
+    "example": {
+      "path": "/tmp/book.txt"
+    }
+  },
+  {
+    "name": "update_book",
+    "cli": "books update",
+    "description": "修改元数据",
+    "level": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer",
+          "description": "图书编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "title": {
+          "type": "string",
+          "description": "标题，目录空值合并",
+          "examples": [
+            "序章"
+          ]
+        },
+        "author": {
+          "type": "string",
+          "description": "作者",
+          "examples": [
+            "林泊舟"
+          ]
+        },
+        "category": {
+          "type": "string",
+          "description": "分类",
+          "examples": [
+            "小说"
+          ]
+        },
+        "tags": {
+          "type": "string",
+          "description": "逗号分隔标签",
+          "examples": [
+            "海岛,文学"
+          ]
+        },
+        "favorite": {
+          "type": "boolean",
+          "description": "收藏",
+          "examples": [
+            true
+          ]
+        },
+        "rating": {
+          "type": "integer",
+          "description": "星级",
+          "examples": [
+            4
+          ],
+          "minimum": 0,
+          "maximum": 5
+        },
+        "status": {
+          "type": "string",
+          "description": "阅读状态",
+          "examples": [
+            "reading"
+          ],
+          "enum": [
+            "unread",
+            "reading",
+            "finished",
+            "paused"
+          ]
+        },
+        "cover_path": {
+          "type": "string",
+          "description": "封面路径",
+          "examples": [
+            "/tmp/cover.jpg"
+          ]
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        },
+        "format": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "string"
+        },
+        "favorite": {
+          "type": "boolean"
+        },
+        "rating": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string"
+        },
+        "length": {
+          "type": "integer"
+        },
+        "guarded": {
+          "type": "boolean"
+        },
+        "created": {
+          "type": "integer"
+        },
+        "pos": {
+          "type": "integer"
+        },
+        "recent": {
+          "type": "integer"
+        },
+        "has_cover": {
+          "type": "boolean"
+        },
+        "finished": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id",
+        "title",
+        "author",
+        "format",
+        "category",
+        "tags",
+        "favorite",
+        "rating",
+        "status",
+        "length",
+        "guarded",
+        "created",
+        "pos",
+        "recent",
+        "has_cover",
+        "finished"
+      ]
+    },
+    "example": {
+      "book_id": 1,
+      "rating": 4
+    }
+  },
+  {
+    "name": "list_chapters",
+    "cli": "chapters list",
+    "description": "查询目录",
+    "level": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer",
+          "description": "图书编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "offset": {
+          "type": "integer",
+          "description": "跳过结果数",
+          "examples": [
+            0
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "limit": {
+          "type": "integer",
+          "description": "返回条数，默认100，检索默认30",
+          "examples": [
+            20
+          ],
+          "minimum": 1,
+          "maximum": 50000
+        },
+        "filter": {
+          "type": "string",
+          "description": "包含字符串",
+          "examples": [
+            "文学"
+          ]
+        },
+        "sort": {
+          "type": "string",
+          "description": "排序字段",
+          "examples": [
+            "title"
+          ]
+        },
+        "desc": {
+          "type": "boolean",
+          "description": "降序",
+          "examples": [
+            true
+          ]
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "chapter": {
+                "type": "integer"
+              },
+              "title": {
+                "type": "string"
+              },
+              "start": {
+                "type": "integer"
+              },
+              "end": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "chapter",
+              "title",
+              "start",
+              "end"
+            ]
+          }
+        },
+        "total": {
+          "type": "integer"
+        },
+        "has_more": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "total",
+        "has_more"
+      ]
+    },
+    "example": {
+      "book_id": 1
+    }
+  },
+  {
+    "name": "edit_chapter",
+    "cli": "chapters edit",
+    "description": "拆分、重命名或合并章节",
+    "level": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer",
+          "description": "图书编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "start": {
+          "type": "integer",
+          "description": "全书起点（含）",
+          "examples": [
+            0
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "title": {
+          "type": "string",
+          "description": "标题，目录空值合并",
+          "examples": [
+            "序章"
+          ]
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id",
+        "start",
+        "title"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "ok"
+      ]
+    },
+    "example": {
+      "book_id": 1,
+      "start": 0,
+      "title": "序章"
+    }
+  },
+  {
+    "name": "read_chapter",
+    "cli": "read",
+    "description": "按章节读取",
+    "level": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer",
+          "description": "图书编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "chapter": {
+          "type": "integer",
+          "description": "章节序号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "end_chapter": {
+          "type": "integer",
+          "description": "最后一章",
+          "examples": [
+            2
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "start": {
+          "type": "integer",
+          "description": "全书起点（含）",
+          "examples": [
+            0
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "end": {
+          "type": "integer",
+          "description": "全书终点（不含）",
+          "examples": [
+            8
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "start_paragraph": {
+          "type": "integer",
+          "description": "章内首段（含章标题）",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "end_paragraph": {
+          "type": "integer",
+          "description": "章内末段",
+          "examples": [
+            3
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "sentence": {
+          "type": "integer",
+          "description": "首段内句序",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "max_characters": {
+          "type": "integer",
+          "description": "字符上限，默认4000",
+          "examples": [
+            2000
+          ],
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "max_tokens": {
+          "type": "integer",
+          "description": "估算预算，每字符按一个token",
+          "examples": [
+            1000
+          ],
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "cursor": {
+          "type": "string",
+          "description": "上页游标",
+          "examples": [
+            "20-100"
+          ]
+        },
+        "include_metadata": {
+          "type": "boolean",
+          "description": "附带元数据",
+          "examples": [
+            true
+          ]
+        },
+        "include_notes": {
+          "type": "boolean",
+          "description": "附带笔记",
+          "examples": [
+            true
+          ]
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id",
+        "chapter"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer"
+        },
+        "chapter": {
+          "type": "integer"
+        },
+        "chapter_title": {
+          "type": "string"
+        },
+        "start": {
+          "type": "integer"
+        },
+        "end": {
+          "type": "integer"
+        },
+        "content": {
+          "type": "string"
+        },
+        "start_paragraph": {
+          "type": "integer"
+        },
+        "end_paragraph": {
+          "type": "integer"
+        },
+        "has_more": {
+          "type": "boolean"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "position": {
+          "type": "integer"
+        },
+        "metadata": {
+          "type": "object",
+          "properties": {
+            "book_id": {
+              "type": "integer"
+            },
+            "title": {
+              "type": "string"
+            },
+            "author": {
+              "type": "string"
+            },
+            "format": {
+              "type": "string"
+            },
+            "category": {
+              "type": "string"
+            },
+            "tags": {
+              "type": "string"
+            },
+            "favorite": {
+              "type": "boolean"
+            },
+            "rating": {
+              "type": "integer"
+            },
+            "status": {
+              "type": "string"
+            },
+            "length": {
+              "type": "integer"
+            },
+            "guarded": {
+              "type": "boolean"
+            },
+            "created": {
+              "type": "integer"
+            },
+            "pos": {
+              "type": "integer"
+            },
+            "recent": {
+              "type": "integer"
+            },
+            "has_cover": {
+              "type": "boolean"
+            },
+            "finished": {
+              "type": "integer"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "book_id",
+            "title",
+            "author",
+            "format",
+            "category",
+            "tags",
+            "favorite",
+            "rating",
+            "status",
+            "length",
+            "guarded",
+            "created",
+            "pos",
+            "recent",
+            "has_cover",
+            "finished"
+          ]
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "book_id": {
+                "type": "integer"
+              },
+              "id": {
+                "type": "integer"
+              },
+              "start": {
+                "type": "integer"
+              },
+              "end": {
+                "type": "integer"
+              },
+              "text": {
+                "type": "string"
+              },
+              "actor": {
+                "type": "string"
+              },
+              "color": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "stamp": {
+                "type": "integer"
+              },
+              "model": {
+                "type": "string"
+              },
+              "quote": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "book_id",
+              "id",
+              "start",
+              "end",
+              "text",
+              "actor",
+              "color",
+              "kind",
+              "stamp",
+              "model",
+              "quote",
+              "scope"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id",
+        "chapter",
+        "chapter_title",
+        "start",
+        "end",
+        "content",
+        "start_paragraph",
+        "end_paragraph",
+        "has_more",
+        "next_cursor"
+      ]
+    },
+    "example": {
+      "book_id": 1,
+      "chapter": 1
+    }
+  },
+  {
+    "name": "read_range",
+    "cli": "range",
+    "description": "按字符、段落或句子读取",
+    "level": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer",
+          "description": "图书编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "start": {
+          "type": "integer",
+          "description": "全书起点（含）",
+          "examples": [
+            0
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "end": {
+          "type": "integer",
+          "description": "全书终点（不含）",
+          "examples": [
+            8
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "start_paragraph": {
+          "type": "integer",
+          "description": "章内首段（含章标题）",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "end_paragraph": {
+          "type": "integer",
+          "description": "章内末段",
+          "examples": [
+            3
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "sentence": {
+          "type": "integer",
+          "description": "首段内句序",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "max_characters": {
+          "type": "integer",
+          "description": "字符上限，默认4000",
+          "examples": [
+            2000
+          ],
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "max_tokens": {
+          "type": "integer",
+          "description": "估算预算，每字符按一个token",
+          "examples": [
+            1000
+          ],
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "cursor": {
+          "type": "string",
+          "description": "上页游标",
+          "examples": [
+            "20-100"
+          ]
+        },
+        "include_metadata": {
+          "type": "boolean",
+          "description": "附带元数据",
+          "examples": [
+            true
+          ]
+        },
+        "include_notes": {
+          "type": "boolean",
+          "description": "附带笔记",
+          "examples": [
+            true
+          ]
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer"
+        },
+        "chapter": {
+          "type": "integer"
+        },
+        "chapter_title": {
+          "type": "string"
+        },
+        "start": {
+          "type": "integer"
+        },
+        "end": {
+          "type": "integer"
+        },
+        "content": {
+          "type": "string"
+        },
+        "start_paragraph": {
+          "type": "integer"
+        },
+        "end_paragraph": {
+          "type": "integer"
+        },
+        "has_more": {
+          "type": "boolean"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "position": {
+          "type": "integer"
+        },
+        "metadata": {
+          "type": "object",
+          "properties": {
+            "book_id": {
+              "type": "integer"
+            },
+            "title": {
+              "type": "string"
+            },
+            "author": {
+              "type": "string"
+            },
+            "format": {
+              "type": "string"
+            },
+            "category": {
+              "type": "string"
+            },
+            "tags": {
+              "type": "string"
+            },
+            "favorite": {
+              "type": "boolean"
+            },
+            "rating": {
+              "type": "integer"
+            },
+            "status": {
+              "type": "string"
+            },
+            "length": {
+              "type": "integer"
+            },
+            "guarded": {
+              "type": "boolean"
+            },
+            "created": {
+              "type": "integer"
+            },
+            "pos": {
+              "type": "integer"
+            },
+            "recent": {
+              "type": "integer"
+            },
+            "has_cover": {
+              "type": "boolean"
+            },
+            "finished": {
+              "type": "integer"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "book_id",
+            "title",
+            "author",
+            "format",
+            "category",
+            "tags",
+            "favorite",
+            "rating",
+            "status",
+            "length",
+            "guarded",
+            "created",
+            "pos",
+            "recent",
+            "has_cover",
+            "finished"
+          ]
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "book_id": {
+                "type": "integer"
+              },
+              "id": {
+                "type": "integer"
+              },
+              "start": {
+                "type": "integer"
+              },
+              "end": {
+                "type": "integer"
+              },
+              "text": {
+                "type": "string"
+              },
+              "actor": {
+                "type": "string"
+              },
+              "color": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "stamp": {
+                "type": "integer"
+              },
+              "model": {
+                "type": "string"
+              },
+              "quote": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "book_id",
+              "id",
+              "start",
+              "end",
+              "text",
+              "actor",
+              "color",
+              "kind",
+              "stamp",
+              "model",
+              "quote",
+              "scope"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id",
+        "chapter",
+        "chapter_title",
+        "start",
+        "end",
+        "content",
+        "start_paragraph",
+        "end_paragraph",
+        "has_more",
+        "next_cursor"
+      ]
+    },
+    "example": {
+      "book_id": 1
+    }
+  },
+  {
+    "name": "search_book",
+    "cli": "search",
+    "description": "单书检索",
+    "level": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "单行检索",
+          "examples": [
+            "潮水"
+          ]
+        },
+        "book_id": {
+          "type": "integer",
+          "description": "图书编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "context": {
+          "type": "integer",
+          "description": "命中前后各取的字符数",
+          "examples": [
+            50
+          ],
+          "minimum": 0,
+          "maximum": 500
+        },
+        "offset": {
+          "type": "integer",
+          "description": "跳过结果数",
+          "examples": [
+            0
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "limit": {
+          "type": "integer",
+          "description": "返回条数，默认100，检索默认30",
+          "examples": [
+            20
+          ],
+          "minimum": 1,
+          "maximum": 50000
+        },
+        "desc": {
+          "type": "boolean",
+          "description": "降序",
+          "examples": [
+            true
+          ]
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "query",
+        "book_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "book_id": {
+                "type": "integer"
+              },
+              "chapter": {
+                "type": "integer"
+              },
+              "chapter_title": {
+                "type": "string"
+              },
+              "start": {
+                "type": "integer"
+              },
+              "end": {
+                "type": "integer"
+              },
+              "context_start": {
+                "type": "integer"
+              },
+              "content": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "book_id",
+              "chapter",
+              "chapter_title",
+              "start",
+              "end",
+              "context_start",
+              "content"
+            ]
+          }
+        },
+        "total": {
+          "type": "integer"
+        },
+        "has_more": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "total",
+        "has_more"
+      ]
+    },
+    "example": {
+      "query": "潮水",
+      "book_id": 1
+    }
+  },
+  {
+    "name": "search_library",
+    "cli": "search --all",
+    "description": "跨书检索",
+    "level": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "单行检索",
+          "examples": [
+            "潮水"
+          ]
+        },
+        "context": {
+          "type": "integer",
+          "description": "命中前后各取的字符数",
+          "examples": [
+            50
+          ],
+          "minimum": 0,
+          "maximum": 500
+        },
+        "offset": {
+          "type": "integer",
+          "description": "跳过结果数",
+          "examples": [
+            0
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "limit": {
+          "type": "integer",
+          "description": "返回条数，默认100，检索默认30",
+          "examples": [
+            20
+          ],
+          "minimum": 1,
+          "maximum": 50000
+        },
+        "desc": {
+          "type": "boolean",
+          "description": "降序",
+          "examples": [
+            true
+          ]
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "query"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "book_id": {
+                "type": "integer"
+              },
+              "chapter": {
+                "type": "integer"
+              },
+              "chapter_title": {
+                "type": "string"
+              },
+              "start": {
+                "type": "integer"
+              },
+              "end": {
+                "type": "integer"
+              },
+              "context_start": {
+                "type": "integer"
+              },
+              "content": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "book_id",
+              "chapter",
+              "chapter_title",
+              "start",
+              "end",
+              "context_start",
+              "content"
+            ]
+          }
+        },
+        "total": {
+          "type": "integer"
+        },
+        "has_more": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "total",
+        "has_more"
+      ]
+    },
+    "example": {
+      "query": "潮水"
+    }
+  },
+  {
+    "name": "get_reading_progress",
+    "cli": "progress get",
+    "description": "查询进度，默认本Agent",
+    "level": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer",
+          "description": "图书编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "actor": {
+          "type": "string",
+          "description": "查询人类或本Agent进度",
+          "examples": [
+            "human"
+          ],
+          "enum": [
+            "human",
+            "agent"
+          ]
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer"
+        },
+        "actor": {
+          "type": "string"
+        },
+        "start": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id",
+        "actor",
+        "start"
+      ]
+    },
+    "example": {
+      "book_id": 1
+    }
+  },
+  {
+    "name": "set_reading_progress",
+    "cli": "progress set",
+    "description": "仅设置本Agent进度",
+    "level": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer",
+          "description": "图书编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "start": {
+          "type": "integer",
+          "description": "全书起点（含）",
+          "examples": [
+            0
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id",
+        "start"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer"
+        },
+        "actor": {
+          "type": "string"
+        },
+        "start": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id",
+        "actor",
+        "start"
+      ]
+    },
+    "example": {
+      "book_id": 1,
+      "start": 25
+    }
+  },
+  {
+    "name": "get_current_context",
+    "cli": "context",
+    "description": "获取人类进度附近文本",
+    "level": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer",
+          "description": "图书编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "before": {
+          "type": "integer",
+          "description": "人类进度之前的字数",
+          "examples": [
+            500
+          ],
+          "minimum": 0,
+          "maximum": 32768
+        },
+        "after": {
+          "type": "integer",
+          "description": "人类进度之后的字数",
+          "examples": [
+            500
+          ],
+          "minimum": 0,
+          "maximum": 32768
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": []
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer"
+        },
+        "chapter": {
+          "type": "integer"
+        },
+        "chapter_title": {
+          "type": "string"
+        },
+        "start": {
+          "type": "integer"
+        },
+        "end": {
+          "type": "integer"
+        },
+        "content": {
+          "type": "string"
+        },
+        "start_paragraph": {
+          "type": "integer"
+        },
+        "end_paragraph": {
+          "type": "integer"
+        },
+        "has_more": {
+          "type": "boolean"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "position": {
+          "type": "integer"
+        },
+        "metadata": {
+          "type": "object",
+          "properties": {
+            "book_id": {
+              "type": "integer"
+            },
+            "title": {
+              "type": "string"
+            },
+            "author": {
+              "type": "string"
+            },
+            "format": {
+              "type": "string"
+            },
+            "category": {
+              "type": "string"
+            },
+            "tags": {
+              "type": "string"
+            },
+            "favorite": {
+              "type": "boolean"
+            },
+            "rating": {
+              "type": "integer"
+            },
+            "status": {
+              "type": "string"
+            },
+            "length": {
+              "type": "integer"
+            },
+            "guarded": {
+              "type": "boolean"
+            },
+            "created": {
+              "type": "integer"
+            },
+            "pos": {
+              "type": "integer"
+            },
+            "recent": {
+              "type": "integer"
+            },
+            "has_cover": {
+              "type": "boolean"
+            },
+            "finished": {
+              "type": "integer"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "book_id",
+            "title",
+            "author",
+            "format",
+            "category",
+            "tags",
+            "favorite",
+            "rating",
+            "status",
+            "length",
+            "guarded",
+            "created",
+            "pos",
+            "recent",
+            "has_cover",
+            "finished"
+          ]
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "book_id": {
+                "type": "integer"
+              },
+              "id": {
+                "type": "integer"
+              },
+              "start": {
+                "type": "integer"
+              },
+              "end": {
+                "type": "integer"
+              },
+              "text": {
+                "type": "string"
+              },
+              "actor": {
+                "type": "string"
+              },
+              "color": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "stamp": {
+                "type": "integer"
+              },
+              "model": {
+                "type": "string"
+              },
+              "quote": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "book_id",
+              "id",
+              "start",
+              "end",
+              "text",
+              "actor",
+              "color",
+              "kind",
+              "stamp",
+              "model",
+              "quote",
+              "scope"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id",
+        "chapter",
+        "chapter_title",
+        "start",
+        "end",
+        "content",
+        "start_paragraph",
+        "end_paragraph",
+        "has_more",
+        "next_cursor"
+      ]
+    },
+    "example": {
+      "before": 500
+    }
+  },
+  {
+    "name": "get_selection",
+    "cli": "selection",
+    "description": "读取当前选区",
+    "level": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": []
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer"
+        },
+        "start": {
+          "type": "integer"
+        },
+        "end": {
+          "type": "integer"
+        },
+        "content": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id",
+        "start",
+        "end",
+        "content"
+      ]
+    },
+    "example": {}
+  },
+  {
+    "name": "open_location",
+    "cli": "open",
+    "description": "阅读器预览",
+    "level": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer",
+          "description": "图书编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "chapter": {
+          "type": "integer",
+          "description": "章节序号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "start": {
+          "type": "integer",
+          "description": "全书起点（含）",
+          "examples": [
+            0
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer"
+        },
+        "start": {
+          "type": "integer"
+        },
+        "stamp": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id",
+        "start",
+        "stamp"
+      ]
+    },
+    "example": {
+      "book_id": 1
+    }
+  },
+  {
+    "name": "get_reader_preferences",
+    "cli": "prefs get",
+    "description": "获取自定义排版",
+    "level": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": []
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "preferences": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "immersive": {
+              "type": "boolean",
+              "description": "隐藏阅读工具栏",
+              "examples": [
+                true
+              ]
+            },
+            "pin_toc": {
+              "type": "boolean",
+              "description": "固定目录",
+              "examples": [
+                true
+              ]
+            },
+            "pin_notes": {
+              "type": "boolean",
+              "description": "固定批注",
+              "examples": [
+                true
+              ]
+            },
+            "mode": {
+              "type": "string",
+              "description": "翻页方式",
+              "examples": [
+                "scroll"
+              ],
+              "enum": [
+                "scroll",
+                "page",
+                "double"
+              ]
+            },
+            "font": {
+              "type": "string",
+              "description": "字体家族名",
+              "examples": [
+                "Songti"
+              ]
+            },
+            "size": {
+              "type": "integer",
+              "description": "字号",
+              "examples": [
+                21
+              ],
+              "minimum": 14,
+              "maximum": 42
+            },
+            "line": {
+              "type": "number",
+              "description": "行高倍数",
+              "examples": [
+                1.9
+              ],
+              "minimum": 1.2,
+              "maximum": 2.8
+            },
+            "spacing": {
+              "type": "number",
+              "description": "字距",
+              "examples": [
+                0.5
+              ],
+              "minimum": 0,
+              "maximum": 6
+            },
+            "paragraph": {
+              "type": "integer",
+              "description": "段间距",
+              "examples": [
+                14
+              ],
+              "minimum": 0,
+              "maximum": 48
+            },
+            "width": {
+              "type": "integer",
+              "description": "栏宽",
+              "examples": [
+                680
+              ],
+              "minimum": 340,
+              "maximum": 1200
+            },
+            "margin": {
+              "type": "integer",
+              "description": "页边距",
+              "examples": [
+                40
+              ],
+              "minimum": 8,
+              "maximum": 120
+            },
+            "indent": {
+              "type": "integer",
+              "description": "首行缩进",
+              "examples": [
+                2
+              ],
+              "minimum": 0,
+              "maximum": 4
+            },
+            "theme": {
+              "type": "string",
+              "description": "主题",
+              "examples": [
+                "paper"
+              ],
+              "enum": [
+                "light",
+                "paper",
+                "sage",
+                "dark",
+                "oled"
+              ]
+            },
+            "color": {
+              "type": "string",
+              "description": "文字或标注色",
+              "examples": [
+                "#334433"
+              ]
+            },
+            "background": {
+              "type": "string",
+              "description": "背景或空串",
+              "examples": [
+                "#fffaf0"
+              ]
+            }
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "preferences"
+      ]
+    },
+    "example": {}
+  },
+  {
+    "name": "set_reader_preferences",
+    "cli": "prefs set",
+    "description": "修改排版",
+    "level": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "immersive": {
+          "type": "boolean",
+          "description": "隐藏阅读工具栏",
+          "examples": [
+            true
+          ]
+        },
+        "pin_toc": {
+          "type": "boolean",
+          "description": "固定目录",
+          "examples": [
+            true
+          ]
+        },
+        "pin_notes": {
+          "type": "boolean",
+          "description": "固定批注",
+          "examples": [
+            true
+          ]
+        },
+        "mode": {
+          "type": "string",
+          "description": "翻页方式",
+          "examples": [
+            "scroll"
+          ],
+          "enum": [
+            "scroll",
+            "page",
+            "double"
+          ]
+        },
+        "font": {
+          "type": "string",
+          "description": "字体家族名",
+          "examples": [
+            "Songti"
+          ]
+        },
+        "size": {
+          "type": "integer",
+          "description": "字号",
+          "examples": [
+            21
+          ],
+          "minimum": 14,
+          "maximum": 42
+        },
+        "line": {
+          "type": "number",
+          "description": "行高倍数",
+          "examples": [
+            1.9
+          ],
+          "minimum": 1.2,
+          "maximum": 2.8
+        },
+        "spacing": {
+          "type": "number",
+          "description": "字距",
+          "examples": [
+            0.5
+          ],
+          "minimum": 0,
+          "maximum": 6
+        },
+        "paragraph": {
+          "type": "integer",
+          "description": "段间距",
+          "examples": [
+            14
+          ],
+          "minimum": 0,
+          "maximum": 48
+        },
+        "width": {
+          "type": "integer",
+          "description": "栏宽",
+          "examples": [
+            680
+          ],
+          "minimum": 340,
+          "maximum": 1200
+        },
+        "margin": {
+          "type": "integer",
+          "description": "页边距",
+          "examples": [
+            40
+          ],
+          "minimum": 8,
+          "maximum": 120
+        },
+        "indent": {
+          "type": "integer",
+          "description": "首行缩进",
+          "examples": [
+            2
+          ],
+          "minimum": 0,
+          "maximum": 4
+        },
+        "theme": {
+          "type": "string",
+          "description": "主题",
+          "examples": [
+            "paper"
+          ],
+          "enum": [
+            "light",
+            "paper",
+            "sage",
+            "dark",
+            "oled"
+          ]
+        },
+        "color": {
+          "type": "string",
+          "description": "文字或标注色",
+          "examples": [
+            "#334433"
+          ]
+        },
+        "background": {
+          "type": "string",
+          "description": "背景或空串",
+          "examples": [
+            "#fffaf0"
+          ]
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": []
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "preferences": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "immersive": {
+              "type": "boolean",
+              "description": "隐藏阅读工具栏",
+              "examples": [
+                true
+              ]
+            },
+            "pin_toc": {
+              "type": "boolean",
+              "description": "固定目录",
+              "examples": [
+                true
+              ]
+            },
+            "pin_notes": {
+              "type": "boolean",
+              "description": "固定批注",
+              "examples": [
+                true
+              ]
+            },
+            "mode": {
+              "type": "string",
+              "description": "翻页方式",
+              "examples": [
+                "scroll"
+              ],
+              "enum": [
+                "scroll",
+                "page",
+                "double"
+              ]
+            },
+            "font": {
+              "type": "string",
+              "description": "字体家族名",
+              "examples": [
+                "Songti"
+              ]
+            },
+            "size": {
+              "type": "integer",
+              "description": "字号",
+              "examples": [
+                21
+              ],
+              "minimum": 14,
+              "maximum": 42
+            },
+            "line": {
+              "type": "number",
+              "description": "行高倍数",
+              "examples": [
+                1.9
+              ],
+              "minimum": 1.2,
+              "maximum": 2.8
+            },
+            "spacing": {
+              "type": "number",
+              "description": "字距",
+              "examples": [
+                0.5
+              ],
+              "minimum": 0,
+              "maximum": 6
+            },
+            "paragraph": {
+              "type": "integer",
+              "description": "段间距",
+              "examples": [
+                14
+              ],
+              "minimum": 0,
+              "maximum": 48
+            },
+            "width": {
+              "type": "integer",
+              "description": "栏宽",
+              "examples": [
+                680
+              ],
+              "minimum": 340,
+              "maximum": 1200
+            },
+            "margin": {
+              "type": "integer",
+              "description": "页边距",
+              "examples": [
+                40
+              ],
+              "minimum": 8,
+              "maximum": 120
+            },
+            "indent": {
+              "type": "integer",
+              "description": "首行缩进",
+              "examples": [
+                2
+              ],
+              "minimum": 0,
+              "maximum": 4
+            },
+            "theme": {
+              "type": "string",
+              "description": "主题",
+              "examples": [
+                "paper"
+              ],
+              "enum": [
+                "light",
+                "paper",
+                "sage",
+                "dark",
+                "oled"
+              ]
+            },
+            "color": {
+              "type": "string",
+              "description": "文字或标注色",
+              "examples": [
+                "#334433"
+              ]
+            },
+            "background": {
+              "type": "string",
+              "description": "背景或空串",
+              "examples": [
+                "#fffaf0"
+              ]
+            }
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "preferences"
+      ]
+    },
+    "example": {
+      "size": 21
+    }
+  },
+  {
+    "name": "list_history",
+    "cli": "history",
+    "description": "访问历史",
+    "level": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "offset": {
+          "type": "integer",
+          "description": "跳过结果数",
+          "examples": [
+            0
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "limit": {
+          "type": "integer",
+          "description": "返回条数，默认100，检索默认30",
+          "examples": [
+            20
+          ],
+          "minimum": 1,
+          "maximum": 50000
+        },
+        "filter": {
+          "type": "string",
+          "description": "包含字符串",
+          "examples": [
+            "文学"
+          ]
+        },
+        "sort": {
+          "type": "string",
+          "description": "排序字段",
+          "examples": [
+            "title"
+          ]
+        },
+        "desc": {
+          "type": "boolean",
+          "description": "降序",
+          "examples": [
+            true
+          ]
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": []
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "book_id": {
+                "type": "integer"
+              },
+              "start": {
+                "type": "integer"
+              },
+              "stamp": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "book_id",
+              "start",
+              "stamp"
+            ]
+          }
+        },
+        "total": {
+          "type": "integer"
+        },
+        "has_more": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "total",
+        "has_more"
+      ]
+    },
+    "example": {}
+  },
+  {
+    "name": "get_capabilities",
+    "cli": "capabilities",
+    "description": "列出支持的操作",
+    "level": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": []
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "tools": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "permission": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "tools",
+        "permission"
+      ]
+    },
+    "example": {}
+  },
+  {
+    "name": "list_notes",
+    "cli": "notes list",
+    "description": "查询笔记",
+    "level": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer",
+          "description": "图书编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "offset": {
+          "type": "integer",
+          "description": "跳过结果数",
+          "examples": [
+            0
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "limit": {
+          "type": "integer",
+          "description": "返回条数，默认100，检索默认30",
+          "examples": [
+            20
+          ],
+          "minimum": 1,
+          "maximum": 50000
+        },
+        "filter": {
+          "type": "string",
+          "description": "包含字符串",
+          "examples": [
+            "文学"
+          ]
+        },
+        "sort": {
+          "type": "string",
+          "description": "排序字段",
+          "examples": [
+            "title"
+          ]
+        },
+        "desc": {
+          "type": "boolean",
+          "description": "降序",
+          "examples": [
+            true
+          ]
+        },
+        "start": {
+          "type": "integer",
+          "description": "全书起点（含）",
+          "examples": [
+            0
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "end": {
+          "type": "integer",
+          "description": "全书终点（不含）",
+          "examples": [
+            8
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "book_id": {
+                "type": "integer"
+              },
+              "id": {
+                "type": "integer"
+              },
+              "start": {
+                "type": "integer"
+              },
+              "end": {
+                "type": "integer"
+              },
+              "text": {
+                "type": "string"
+              },
+              "actor": {
+                "type": "string"
+              },
+              "color": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "stamp": {
+                "type": "integer"
+              },
+              "model": {
+                "type": "string"
+              },
+              "quote": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "book_id",
+              "id",
+              "start",
+              "end",
+              "text",
+              "actor",
+              "color",
+              "kind",
+              "stamp",
+              "model",
+              "quote",
+              "scope"
+            ]
+          }
+        },
+        "total": {
+          "type": "integer"
+        },
+        "has_more": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "total",
+        "has_more"
+      ]
+    },
+    "example": {
+      "book_id": 1
+    }
+  },
+  {
+    "name": "create_note",
+    "cli": "notes add",
+    "description": "创建笔记",
+    "level": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer",
+          "description": "图书编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "start": {
+          "type": "integer",
+          "description": "全书起点（含）",
+          "examples": [
+            0
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "text": {
+          "type": "string",
+          "description": "批注或Markdown正文",
+          "examples": [
+            "叙事视角"
+          ]
+        },
+        "end": {
+          "type": "integer",
+          "description": "全书终点（不含）",
+          "examples": [
+            8
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "model": {
+          "type": "string",
+          "description": "模型名",
+          "examples": [
+            "local"
+          ]
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id",
+        "start",
+        "text"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "book_id": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "book_id"
+      ]
+    },
+    "example": {
+      "book_id": 1,
+      "start": 0,
+      "text": "叙事视角"
+    }
+  },
+  {
+    "name": "list_highlights",
+    "cli": "highlights list",
+    "description": "查询高亮",
+    "level": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer",
+          "description": "图书编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "offset": {
+          "type": "integer",
+          "description": "跳过结果数",
+          "examples": [
+            0
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "limit": {
+          "type": "integer",
+          "description": "返回条数，默认100，检索默认30",
+          "examples": [
+            20
+          ],
+          "minimum": 1,
+          "maximum": 50000
+        },
+        "filter": {
+          "type": "string",
+          "description": "包含字符串",
+          "examples": [
+            "文学"
+          ]
+        },
+        "sort": {
+          "type": "string",
+          "description": "排序字段",
+          "examples": [
+            "title"
+          ]
+        },
+        "desc": {
+          "type": "boolean",
+          "description": "降序",
+          "examples": [
+            true
+          ]
+        },
+        "start": {
+          "type": "integer",
+          "description": "全书起点（含）",
+          "examples": [
+            0
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "end": {
+          "type": "integer",
+          "description": "全书终点（不含）",
+          "examples": [
+            8
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "book_id": {
+                "type": "integer"
+              },
+              "id": {
+                "type": "integer"
+              },
+              "start": {
+                "type": "integer"
+              },
+              "end": {
+                "type": "integer"
+              },
+              "text": {
+                "type": "string"
+              },
+              "actor": {
+                "type": "string"
+              },
+              "color": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "stamp": {
+                "type": "integer"
+              },
+              "model": {
+                "type": "string"
+              },
+              "quote": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "book_id",
+              "id",
+              "start",
+              "end",
+              "text",
+              "actor",
+              "color",
+              "kind",
+              "stamp",
+              "model",
+              "quote",
+              "scope"
+            ]
+          }
+        },
+        "total": {
+          "type": "integer"
+        },
+        "has_more": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "total",
+        "has_more"
+      ]
+    },
+    "example": {
+      "book_id": 1
+    }
+  },
+  {
+    "name": "create_highlight",
+    "cli": "highlights add",
+    "description": "创建高亮",
+    "level": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer",
+          "description": "图书编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "start": {
+          "type": "integer",
+          "description": "全书起点（含）",
+          "examples": [
+            0
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "end": {
+          "type": "integer",
+          "description": "全书终点（不含）",
+          "examples": [
+            8
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "color": {
+          "type": "string",
+          "description": "文字或标注色",
+          "examples": [
+            "#334433"
+          ]
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id",
+        "start",
+        "end",
+        "color"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "book_id": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "book_id"
+      ]
+    },
+    "example": {
+      "book_id": 1,
+      "start": 0,
+      "end": 8,
+      "color": "#f4d76b"
+    }
+  },
+  {
+    "name": "list_bookmarks",
+    "cli": "bookmarks list",
+    "description": "查询书签",
+    "level": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer",
+          "description": "图书编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "offset": {
+          "type": "integer",
+          "description": "跳过结果数",
+          "examples": [
+            0
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "limit": {
+          "type": "integer",
+          "description": "返回条数，默认100，检索默认30",
+          "examples": [
+            20
+          ],
+          "minimum": 1,
+          "maximum": 50000
+        },
+        "filter": {
+          "type": "string",
+          "description": "包含字符串",
+          "examples": [
+            "文学"
+          ]
+        },
+        "sort": {
+          "type": "string",
+          "description": "排序字段",
+          "examples": [
+            "title"
+          ]
+        },
+        "desc": {
+          "type": "boolean",
+          "description": "降序",
+          "examples": [
+            true
+          ]
+        },
+        "start": {
+          "type": "integer",
+          "description": "全书起点（含）",
+          "examples": [
+            0
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "end": {
+          "type": "integer",
+          "description": "全书终点（不含）",
+          "examples": [
+            8
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "book_id": {
+                "type": "integer"
+              },
+              "id": {
+                "type": "integer"
+              },
+              "start": {
+                "type": "integer"
+              },
+              "end": {
+                "type": "integer"
+              },
+              "text": {
+                "type": "string"
+              },
+              "actor": {
+                "type": "string"
+              },
+              "color": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "stamp": {
+                "type": "integer"
+              },
+              "model": {
+                "type": "string"
+              },
+              "quote": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "book_id",
+              "id",
+              "start",
+              "end",
+              "text",
+              "actor",
+              "color",
+              "kind",
+              "stamp",
+              "model",
+              "quote",
+              "scope"
+            ]
+          }
+        },
+        "total": {
+          "type": "integer"
+        },
+        "has_more": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "total",
+        "has_more"
+      ]
+    },
+    "example": {
+      "book_id": 1
+    }
+  },
+  {
+    "name": "create_bookmark",
+    "cli": "bookmarks add",
+    "description": "创建书签",
+    "level": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer",
+          "description": "图书编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "start": {
+          "type": "integer",
+          "description": "全书起点（含）",
+          "examples": [
+            0
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "text": {
+          "type": "string",
+          "description": "批注或Markdown正文",
+          "examples": [
+            "叙事视角"
+          ]
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id",
+        "start"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "book_id": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "book_id"
+      ]
+    },
+    "example": {
+      "book_id": 1,
+      "start": 0
+    }
+  },
+  {
+    "name": "list_analysis",
+    "cli": "analysis list",
+    "description": "查询分析",
+    "level": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer",
+          "description": "图书编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "offset": {
+          "type": "integer",
+          "description": "跳过结果数",
+          "examples": [
+            0
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "limit": {
+          "type": "integer",
+          "description": "返回条数，默认100，检索默认30",
+          "examples": [
+            20
+          ],
+          "minimum": 1,
+          "maximum": 50000
+        },
+        "filter": {
+          "type": "string",
+          "description": "包含字符串",
+          "examples": [
+            "文学"
+          ]
+        },
+        "sort": {
+          "type": "string",
+          "description": "排序字段",
+          "examples": [
+            "title"
+          ]
+        },
+        "desc": {
+          "type": "boolean",
+          "description": "降序",
+          "examples": [
+            true
+          ]
+        },
+        "start": {
+          "type": "integer",
+          "description": "全书起点（含）",
+          "examples": [
+            0
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "end": {
+          "type": "integer",
+          "description": "全书终点（不含）",
+          "examples": [
+            8
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "book_id": {
+                "type": "integer"
+              },
+              "id": {
+                "type": "integer"
+              },
+              "start": {
+                "type": "integer"
+              },
+              "end": {
+                "type": "integer"
+              },
+              "text": {
+                "type": "string"
+              },
+              "actor": {
+                "type": "string"
+              },
+              "color": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "stamp": {
+                "type": "integer"
+              },
+              "model": {
+                "type": "string"
+              },
+              "quote": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "book_id",
+              "id",
+              "start",
+              "end",
+              "text",
+              "actor",
+              "color",
+              "kind",
+              "stamp",
+              "model",
+              "quote",
+              "scope"
+            ]
+          }
+        },
+        "total": {
+          "type": "integer"
+        },
+        "has_more": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "total",
+        "has_more"
+      ]
+    },
+    "example": {
+      "book_id": 1
+    }
+  },
+  {
+    "name": "save_analysis",
+    "cli": "analysis add",
+    "description": "创建分析",
+    "level": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer",
+          "description": "图书编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "start": {
+          "type": "integer",
+          "description": "全书起点（含）",
+          "examples": [
+            0
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "end": {
+          "type": "integer",
+          "description": "全书终点（不含）",
+          "examples": [
+            8
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "model": {
+          "type": "string",
+          "description": "模型名",
+          "examples": [
+            "local"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "description": "批注或Markdown正文",
+          "examples": [
+            "叙事视角"
+          ]
+        },
+        "topic": {
+          "type": "string",
+          "description": "分析主题",
+          "examples": [
+            "characters"
+          ],
+          "enum": [
+            "characters",
+            "relationships",
+            "timeline",
+            "worldbuilding",
+            "narrative",
+            "writing-style",
+            "foreshadowing",
+            "chapter-summaries",
+            "dialogue",
+            "pacing",
+            "scenes",
+            "density",
+            "suspense",
+            "comparison"
+          ]
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id",
+        "start",
+        "end",
+        "model",
+        "text",
+        "topic"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "book_id": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "book_id"
+      ]
+    },
+    "example": {
+      "book_id": 1,
+      "start": 0,
+      "end": 8,
+      "model": "local",
+      "text": "叙事视角",
+      "topic": "characters"
+    }
+  },
+  {
+    "name": "update_note",
+    "cli": "notes update",
+    "description": "修改自己的笔记",
+    "level": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer",
+          "description": "图书编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "id": {
+          "type": "integer",
+          "description": "标注编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "text": {
+          "type": "string",
+          "description": "批注或Markdown正文",
+          "examples": [
+            "叙事视角"
+          ]
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id",
+        "id",
+        "text"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "ok"
+      ]
+    },
+    "example": {
+      "book_id": 1,
+      "id": 1,
+      "text": "叙事视角"
+    }
+  },
+  {
+    "name": "delete_mark",
+    "cli": "marks delete",
+    "description": "确认删除自己的标注",
+    "level": "admin",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer",
+          "description": "图书编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "id": {
+          "type": "integer",
+          "description": "标注编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "confirm": {
+          "type": "boolean",
+          "description": "确认本次删除或恢复",
+          "examples": [
+            true
+          ]
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id",
+        "id",
+        "confirm"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "ok"
+      ]
+    },
+    "example": {
+      "book_id": 1,
+      "id": 1,
+      "confirm": true
+    }
+  },
+  {
+    "name": "export_markdown",
+    "cli": "export",
+    "description": "导出 Markdown 工作区",
+    "level": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer",
+          "description": "图书编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "workspace"
+      ]
+    },
+    "example": {
+      "book_id": 1
+    }
+  },
+  {
+    "name": "backup_library",
+    "cli": "backup",
+    "description": "新建数据库快照",
+    "level": "admin",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "本地路径",
+          "examples": [
+            "/tmp/book.txt"
+          ]
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "ok"
+      ]
+    },
+    "example": {
+      "path": "/tmp/Lumen.sqlite"
+    }
+  },
+  {
+    "name": "save_shelf",
+    "cli": "shelves save",
+    "description": "保存智能书架，rating 表示最低星数",
+    "level": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "智能书架名",
+          "examples": [
+            "晚间阅读"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "description": "阅读状态",
+          "examples": [
+            "reading"
+          ],
+          "enum": [
+            "unread",
+            "reading",
+            "finished",
+            "paused"
+          ]
+        },
+        "tags": {
+          "type": "string",
+          "description": "逗号分隔标签",
+          "examples": [
+            "海岛,文学"
+          ]
+        },
+        "category": {
+          "type": "string",
+          "description": "分类",
+          "examples": [
+            "小说"
+          ]
+        },
+        "author": {
+          "type": "string",
+          "description": "作者",
+          "examples": [
+            "林泊舟"
+          ]
+        },
+        "favorite": {
+          "type": "boolean",
+          "description": "收藏",
+          "examples": [
+            true
+          ]
+        },
+        "rating": {
+          "type": "integer",
+          "description": "星级",
+          "examples": [
+            4
+          ],
+          "minimum": 0,
+          "maximum": 5
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "ok"
+      ]
+    },
+    "example": {
+      "name": "晚间阅读"
+    }
+  },
+  {
+    "name": "list_shelves",
+    "cli": "shelves list",
+    "description": "查询智能书架规则",
+    "level": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "offset": {
+          "type": "integer",
+          "description": "跳过结果数",
+          "examples": [
+            0
+          ],
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "limit": {
+          "type": "integer",
+          "description": "返回条数，默认100，检索默认30",
+          "examples": [
+            20
+          ],
+          "minimum": 1,
+          "maximum": 50000
+        },
+        "filter": {
+          "type": "string",
+          "description": "包含字符串",
+          "examples": [
+            "文学"
+          ]
+        },
+        "sort": {
+          "type": "string",
+          "description": "排序字段",
+          "examples": [
+            "title"
+          ]
+        },
+        "desc": {
+          "type": "boolean",
+          "description": "降序",
+          "examples": [
+            true
+          ]
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": []
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "智能书架名",
+                "examples": [
+                  "晚间阅读"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "description": "阅读状态",
+                "examples": [
+                  "reading"
+                ],
+                "enum": [
+                  "unread",
+                  "reading",
+                  "finished",
+                  "paused"
+                ]
+              },
+              "tags": {
+                "type": "string",
+                "description": "逗号分隔标签",
+                "examples": [
+                  "海岛,文学"
+                ]
+              },
+              "category": {
+                "type": "string",
+                "description": "分类",
+                "examples": [
+                  "小说"
+                ]
+              },
+              "author": {
+                "type": "string",
+                "description": "作者",
+                "examples": [
+                  "林泊舟"
+                ]
+              },
+              "favorite": {
+                "type": "boolean",
+                "description": "收藏",
+                "examples": [
+                  true
+                ]
+              },
+              "rating": {
+                "type": "integer",
+                "description": "星级",
+                "examples": [
+                  4
+                ],
+                "minimum": 0,
+                "maximum": 5
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "name"
+            ]
+          }
+        },
+        "total": {
+          "type": "integer"
+        },
+        "has_more": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "total",
+        "has_more"
+      ]
+    },
+    "example": {}
+  },
+  {
+    "name": "delete_shelf",
+    "cli": "shelves delete",
+    "description": "删除智能书架规则",
+    "level": "write",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "智能书架名",
+          "examples": [
+            "晚间阅读"
+          ]
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "ok"
+      ]
+    },
+    "example": {
+      "name": "晚间阅读"
+    }
+  },
+  {
+    "name": "delete_book",
+    "cli": "books delete",
+    "description": "从书库移除，需本机指定 LUMEN_APPROVE_DELETE",
+    "level": "admin",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "book_id": {
+          "type": "integer",
+          "description": "图书编号",
+          "examples": [
+            1
+          ],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "confirm": {
+          "type": "boolean",
+          "description": "确认本次删除或恢复",
+          "examples": [
+            true
+          ]
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "book_id",
+        "confirm"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "ok"
+      ]
+    },
+    "example": {
+      "book_id": 1,
+      "confirm": true
+    }
+  },
+  {
+    "name": "restore_library",
+    "cli": "restore",
+    "description": "恢复快照，需本机指定 LUMEN_APPROVE_RESTORE",
+    "level": "admin",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "本地路径",
+          "examples": [
+            "/tmp/book.txt"
+          ]
+        },
+        "confirm": {
+          "type": "boolean",
+          "description": "确认本次删除或恢复",
+          "examples": [
+            true
+          ]
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "confirm"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "ok"
+      ]
+    },
+    "example": {
+      "path": "/tmp/Lumen.sqlite",
+      "confirm": true
+    }
+  },
+  {
+    "name": "get_statistics",
+    "cli": "stats",
+    "description": "人类阅读统计",
+    "level": "read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "month": {
+          "type": "string",
+          "description": "本地年月",
+          "examples": [
+            "2026-12"
+          ]
+        },
+        "year": {
+          "type": "string",
+          "description": "本地年份",
+          "examples": [
+            "2026"
+          ]
+        },
+        "agent": {
+          "type": "string",
+          "description": "独立Agent标识",
+          "examples": [
+            "atlas"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": []
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "chars": {
+          "type": "integer"
+        },
+        "seconds": {
+          "type": "integer"
+        },
+        "streak": {
+          "type": "integer"
+        },
+        "current_book": {
+          "type": "integer"
+        },
+        "position": {
+          "type": "integer"
+        },
+        "days": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "day": {
+                "type": "string"
+              },
+              "chars": {
+                "type": "integer"
+              },
+              "seconds": {
+                "type": "integer"
+              },
+              "total_chars": {
+                "type": "integer"
+              },
+              "total_seconds": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "day",
+              "chars",
+              "seconds",
+              "total_chars",
+              "total_seconds"
+            ]
+          }
+        },
+        "finished": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "achievements": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "chars",
+        "seconds",
+        "streak",
+        "current_book",
+        "position",
+        "days",
+        "finished",
+        "achievements"
+      ]
+    },
+    "example": {
+      "year": "2026"
+    }
+  }
+]

@@ -1,0 +1,846 @@
+import React, { useState, useEffect } from "react";
+import { createRoot } from "react-dom/client";
+import Stats from "./Stats";
+import {
+  ChartSpline,
+  Archive,
+  ShieldCheck,
+  Library,
+  Heart,
+  Clock3,
+  BookOpen,
+  CheckCheck,
+  Bookmark,
+  PanelLeft,
+  Plus,
+  Search,
+  LayoutGrid,
+  List,
+  FolderPlus,
+  Ellipsis,
+  Star,
+  X,
+  Sunrise,
+  Folder,
+  Check,
+  Pause,
+  ChevronRight,
+} from "lucide-react";
+import { api, choose, win, Data, pct, statuses } from "./api";
+import Cover from "./Cover";
+import Reader from "./Reader";
+import "./style.css";
+const nav = [
+  ["all", "全部图书", Library],
+  ["recent", "最近阅读", Clock3],
+  ["favorite", "我的收藏", Heart],
+  ["reading", "在读", BookOpen],
+  ["unread", "待读", Bookmark],
+  ["finished", "已读", CheckCheck],
+  ["paused", "搁置", Pause],
+] as const;
+function App() {
+  const [books, set] = useState<Data[]>([]),
+    [key, go] = useState("all"),
+    [side, toggle] = useState(true),
+    [list, view] = useState(false),
+    [q, filter] = useState(""),
+    [reading, open] = useState<Data>(),
+    [edit, show] = useState<Data>(),
+    [picked, pick] = useState<number[]>([]),
+    [multi, mode] = useState(false),
+    [sort, order] = useState("book_id"),
+    [msg, note] = useState(""),
+    [busy, wait] = useState(false);
+  const [shelves, shelfList] = useState<Data[]>([]),
+    [rule, shelfEdit] = useState<Data>(),
+    [ids, bookIds] = useState<number[]>([]);
+  const [backup, backupPanel] = useState(false),
+    [restore, restorePath] = useState(""),
+    [history, records] = useState<Data[]>([]);
+  useEffect(() => {
+    if (key === "recent")
+      api("list_history", { limit: 100 }).then((r) => records(r.items));
+  }, [key, reading]);
+  const [hits, H] = useState<Data[]>(),
+    [rev, V] = useState(0);
+  useEffect(() => {
+    let stop = false;
+    const tick = async () => {
+      const e = await api("events");
+      if (stop) return;
+      if (e.rev !== rev && e.rev) {
+        V(e.rev);
+        load();
+      }
+      if (
+        e.jump?.stamp > Number(sessionStorage.jump || 0) &&
+        Date.now() - e.jump.stamp < 30000
+      ) {
+        sessionStorage.jump = e.jump.stamp;
+        const b = await api("get_book", { book_id: e.jump.book_id });
+        open({ ...b, pos: e.jump.start, preview: true });
+      }
+    };
+    tick();
+    const handle = setInterval(tick, 1300);
+    return () => {
+      stop = true;
+      clearInterval(handle);
+    };
+  }, [rev]);
+  useEffect(() => {
+    api("list_shelves", { limit: 50000 }).then((r) => shelfList(r.items));
+  }, [rev]);
+  useEffect(() => {
+    const r = shelves.find((v) => key === "s:" + v.name);
+    if (r)
+      api("list_books", { ...r, limit: 50000 }).then((v) =>
+        bookIds(v.items.map((b: Data) => b.book_id)),
+      );
+  }, [shelves, key, books]);
+  const load = () =>
+    api("list_books", { limit: 50000 }).then((v) => set(v.items));
+  const update = async (b: Data, v: Data) => {
+    await api("update_book", { book_id: b.book_id, ...v });
+    await load();
+  };
+  async function imports(paths: string[]) {
+    if (!paths.length) return;
+    wait(true);
+    let n = 0,
+      d = 0,
+      f = 0;
+    try {
+      for (const path of paths) {
+        try {
+          const r = await api("import_book", { path });
+          for (const v of r.items || [r]) {
+            if (v.error) f++;
+            else if (v.duplicate) d++;
+            else n++;
+          }
+        } catch {
+          f++;
+        }
+      }
+      await load();
+      note(
+        "已导入 " +
+          n +
+          " 本" +
+          (d ? " · 重复 " + d : "") +
+          (f ? " · 失败 " + f : ""),
+      );
+      go("all");
+    } finally {
+      wait(false);
+    }
+  }
+  useEffect(() => {
+    load();
+    const drop = win.onDragDropEvent((e) => {
+      if (e.payload.type === "drop") imports(e.payload.paths);
+    });
+    const err = (e: PromiseRejectionEvent) => {
+      note(String(e.reason));
+      e.preventDefault();
+    };
+    window.addEventListener("unhandledrejection", err);
+    const focus = () => load();
+    window.addEventListener("focus", focus);
+    return () => {
+      drop.then((f) => f());
+      window.removeEventListener("focus", focus);
+      window.removeEventListener("unhandledrejection", err);
+    };
+  }, []);
+  useEffect(() => {
+    if (msg) {
+      const t = setTimeout(() => note(""), 4200);
+      return () => clearTimeout(t);
+    }
+  }, [msg]);
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => {
+      if (e.metaKey && e.key === "o") choose("file").then(imports);
+      if (e.metaKey && e.key === "f") {
+        e.preventDefault();
+        document.querySelector<HTMLInputElement>(".find input")?.focus();
+      }
+      if (e.key === "Escape") show(undefined);
+    };
+    window.addEventListener("keydown", f);
+    return () => window.removeEventListener("keydown", f);
+  }, []);
+  const match = (b: Data, k: string) =>
+    k === "all" ||
+    (k.startsWith("s:") && ids.includes(b.book_id)) ||
+    (k === "recent"
+      ? b.recent > 0
+      : k === "favorite"
+        ? b.favorite
+        : k.startsWith("c:")
+          ? b.category === k.slice(2)
+          : b.status === k);
+  const rows = books
+    .filter(
+      (b) =>
+        match(b, key) &&
+        [b.title, b.tags, b.author, b.category]
+          .join(" ")
+          .toLowerCase()
+          .includes(q.toLowerCase()),
+    )
+    .sort((a, b) =>
+      key === "recent"
+        ? b.recent - a.recent
+        : sort === "title"
+          ? a.title.localeCompare(b.title, "zh")
+          : b[sort] - a[sort],
+    );
+  const title = nav.find((n) => n[0] === key)?.[1] || key.slice(2);
+  const read = (b: Data) =>
+    multi
+      ? pick(
+          picked.includes(b.book_id)
+            ? picked.filter((i) => i !== b.book_id)
+            : [...picked, b.book_id],
+        )
+      : open(b);
+  const latest = books
+    .filter((b) => b.recent && b.status === "reading")
+    .sort((a, b) => b.recent - a.recent)[0];
+  const reset = () => {
+    mode(false);
+    pick([]);
+  };
+  const navigate = (k: string) => {
+    go(k);
+    filter("");
+    reset();
+  };
+  return (
+    <div className="app">
+      {reading ? (
+        <Reader
+          key={reading.book_id + "-" + reading.pos}
+          rev={rev}
+          book={reading}
+          close={() => {
+            open(undefined);
+            load();
+          }}
+        />
+      ) : (
+        <>
+          {side && (
+            <aside className="sidebar">
+              <div data-tauri-drag-region="" className="h-12 shrink-0" />
+              <h2>
+                <Sunrise size={25} />
+                Lumen
+              </h2>
+              <div className="scroll grow">
+                {nav.map(([k, label, Icon], i) => (
+                  <React.Fragment key={k}>
+                    {i === 3 && <h5>阅读状态</h5>}
+                    <button
+                      className={"nav " + (key === k ? "active" : "")}
+                      onClick={() => navigate(k)}
+                    >
+                      <Icon />
+                      {label}
+                      <small>
+                        {books.filter((b) => match(b, k)).length || ""}
+                      </small>
+                    </button>
+                  </React.Fragment>
+                ))}
+                <div className="row justify-between mt-5 mb-1 pl-3">
+                  <small>智能书架</small>
+                  <button
+                    title="添加智能书架"
+                    onClick={() => shelfEdit({ name: "", rating: 0 })}
+                  >
+                    <Plus />
+                  </button>
+                </div>
+                {shelves.map((r) => (
+                  <button
+                    key={r.name}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      shelfEdit(r);
+                    }}
+                    className={"nav " + (key === "s:" + r.name ? "active" : "")}
+                    onClick={() => navigate("s:" + r.name)}
+                  >
+                    <Library />
+                    {r.name}
+                  </button>
+                ))}
+                {books.some((b) => b.category) && <h5>分类</h5>}
+                {Array.from(
+                  new Set(books.map((b) => b.category).filter(Boolean)),
+                ).map((c) => (
+                  <button
+                    key={c}
+                    className={"nav " + (key === "c:" + c ? "active" : "")}
+                    onClick={() => navigate("c:" + c)}
+                  >
+                    <Folder />
+                    {c}
+                  </button>
+                ))}
+              </div>
+              <button
+                className={"nav " + (key === "stats" ? "active" : "")}
+                onClick={() => navigate("stats")}
+              >
+                <ChartSpline />
+                阅读统计
+              </button>
+              <button className="nav" onClick={() => backupPanel(true)}>
+                <Archive />
+                备份与恢复
+              </button>
+              <button
+                className="nav"
+                onClick={() => choose("folder").then(imports)}
+              >
+                <FolderPlus />
+                导入文件夹
+              </button>
+            </aside>
+          )}
+          <main>
+            <header
+              data-tauri-drag-region=""
+              style={{ paddingLeft: side ? 24 : 88 }}
+            >
+              <button title="侧边栏" onClick={() => toggle(!side)}>
+                <PanelLeft />
+              </button>
+              <div className="grow h-full" data-tauri-drag-region="" />
+              <label className="find">
+                <Search />
+                <input
+                  placeholder="书名、标签 · 回车搜全文"
+                  onKeyDown={async (e) => {
+                    if (e.key === "Enter" && q.trim())
+                      H(
+                        (await api("search_library", { query: q, limit: 100 }))
+                          .items,
+                      );
+                  }}
+                  value={q}
+                  onChange={(e) => filter(e.target.value)}
+                />
+              </label>
+              <div className="seg">
+                <button
+                  title="网格"
+                  className={!list ? "on" : ""}
+                  onClick={() => view(false)}
+                >
+                  <LayoutGrid />
+                </button>
+                <button
+                  title="列表"
+                  className={list ? "on" : ""}
+                  onClick={() => view(true)}
+                >
+                  <List />
+                </button>
+              </div>
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => choose("file").then(imports)}
+              >
+                <Plus />
+                {busy ? "正在导入…" : "导入图书"}
+              </button>
+            </header>
+            <section className="scroll grow" key={key}>
+              {key === "stats" ? (
+                <Stats books={books} read={read} />
+              ) : (
+                <div className="shelf">
+                  {key === "all" && latest && !q && !multi && (
+                    <button className="resume" onClick={() => read(latest)}>
+                      <div className="w-16">
+                        <Cover b={latest} />
+                      </div>
+                      <div>
+                        <small>继续阅读</small>
+                        <h3>{latest.title}</h3>
+                        <div className="flex gap-3 items-center">
+                          <progress max="100" value={pct(latest)} />
+                          <small>{pct(latest)}%</small>
+                        </div>
+                      </div>
+                      <ChevronRight className="ml-auto" />
+                    </button>
+                  )}
+                  <div className="row heading">
+                    <h1>{title}</h1>
+                    <small>{rows.length} 本</small>
+                    <span className="grow" />
+                    {multi && (
+                      <button onClick={() => pick(rows.map((b) => b.book_id))}>
+                        全选
+                      </button>
+                    )}
+                    {multi && (
+                      <button
+                        disabled={!picked.length}
+                        onClick={() => show({})}
+                      >
+                        编辑 {picked.length} 本
+                      </button>
+                    )}
+                    <button onClick={() => (multi ? reset() : mode(true))}>
+                      {multi ? "完成" : "选择"}
+                    </button>
+                    {key !== "recent" && (
+                      <select
+                        value={sort}
+                        onChange={(e) => order(e.target.value)}
+                      >
+                        <option value="book_id">添加时间</option>
+                        <option value="recent">最近阅读</option>
+                        <option value="title">书名</option>
+                        <option value="rating">评分</option>
+                      </select>
+                    )}
+                  </div>
+                  {!rows.length && (
+                    <div className="empty">
+                      <BookOpen size={46} strokeWidth={1.2} />
+                      <h3>
+                        {books.length ? "没有符合条件的图书" : "从第一本书开始"}
+                      </h3>
+                      <p>拖放 TXT、EPUB、Markdown 或文件夹到这里</p>
+                      <button
+                        className="primary"
+                        onClick={() => choose("file").then(imports)}
+                      >
+                        选择图书
+                      </button>
+                    </div>
+                  )}
+                  <div className={list ? "rows" : "gridbooks"}>
+                    {rows.map((b) => (
+                      <div
+                        key={b.book_id}
+                        className={
+                          "book " + (picked.includes(b.book_id) ? "chosen" : "")
+                        }
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          show(b);
+                        }}
+                        onClick={() => read(b)}
+                      >
+                        <div className="jacket">
+                          <Cover b={b} />
+                          {multi && (
+                            <span className="tick">
+                              {picked.includes(b.book_id) && <Check />}
+                            </span>
+                          )}
+                        </div>
+                        <div className="caption">
+                          <b>{b.title}</b>
+                          <small>
+                            {b.author || "佚名"}
+                            {!list && b.pos > 0 ? " · " + pct(b) + "%" : ""}
+                          </small>
+                        </div>
+                        {list && (
+                          <>
+                            <small>{b.format.toUpperCase()}</small>
+                            <small>
+                              {statuses[b.status]} · {pct(b)}%
+                            </small>
+                          </>
+                        )}
+                        <button
+                          className="more"
+                          title="图书信息"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            show(b);
+                          }}
+                        >
+                          <Ellipsis />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  {key === "recent" && (
+                    <>
+                      <h3 className="mt-10 mb-4">阅读历史</h3>
+                      {history.map((h, i) => {
+                        const b = books.find((b) => b.book_id === h.book_id);
+                        return (
+                          b && (
+                            <button
+                              className="nav"
+                              key={i}
+                              onClick={() => read({ ...b, pos: h.start })}
+                            >
+                              {b.title}　
+                              <small>
+                                {new Date(h.stamp).toLocaleString()}　·　
+                                {h.start} 字
+                              </small>
+                            </button>
+                          )
+                        );
+                      })}
+                    </>
+                  )}
+                </div>
+              )}
+            </section>
+          </main>
+        </>
+      )}
+      {rule && (
+        <div className="shade" onMouseDown={() => shelfEdit(undefined)}>
+          <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
+            <h3>智能书架</h3>
+            {["name", "tags", "category", "author"].map((k, i) => (
+              <label key={k}>
+                {["名称", "标签", "分类", "作者"][i]}
+                <input
+                  value={rule[k] || ""}
+                  onChange={(e) => shelfEdit({ ...rule, [k]: e.target.value })}
+                />
+              </label>
+            ))}
+            <label>
+              最低星级
+              <input
+                type="number"
+                min="0"
+                max="5"
+                value={rule.rating || 0}
+                onChange={(e) =>
+                  shelfEdit({ ...rule, rating: +e.target.value })
+                }
+              />
+            </label>
+            <label>
+              阅读状态
+              <select
+                value={rule.status || ""}
+                onChange={(e) => shelfEdit({ ...rule, status: e.target.value })}
+              >
+                <option value="">全部</option>
+                {Object.entries(statuses).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              className="primary"
+              disabled={!rule.name.trim()}
+              onClick={async () => {
+                await api(
+                  "save_shelf",
+                  Object.fromEntries(
+                    Object.entries(rule).filter(([, v]) => v !== ""),
+                  ),
+                );
+                shelfEdit(undefined);
+                shelfList((await api("list_shelves")).items);
+                navigate("s:" + rule.name);
+              }}
+            >
+              保存规则
+            </button>
+            {shelves.some((r) => r.name === rule.name) && (
+              <button
+                onClick={async () => {
+                  await api("delete_shelf", { name: rule.name });
+                  shelfEdit(undefined);
+                  navigate("all");
+                }}
+              >
+                移除规则，保留图书
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {backup && (
+        <div
+          className="shade"
+          onMouseDown={() => {
+            backupPanel(false);
+            restorePath("");
+          }}
+        >
+          <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
+            <div className="row">
+              <h3 className="grow">备份与恢复</h3>
+              <button
+                onClick={() => {
+                  backupPanel(false);
+                  restorePath("");
+                }}
+              >
+                <X />
+              </button>
+            </div>
+            <p>
+              快照包含原件、阅读记录、批注和分析数据库。请单独备份在 Obsidian
+              编辑的文件。
+            </p>
+            {restore ? (
+              <>
+                <small>
+                  恢复将替换当前书库，并在本地保留恢复前的快照。仅选择你信任的备份。
+                </small>
+                <p className="break-all">{restore}</p>
+                <button
+                  className="primary"
+                  onClick={async () => {
+                    await api("restore_library", {
+                      path: restore,
+                      confirm: true,
+                    });
+                    location.reload();
+                  }}
+                >
+                  确认恢复此备份
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  className="primary"
+                  onClick={async () => {
+                    const [path] = await choose("save");
+                    if (path) {
+                      await api("backup_library", { path });
+                      note("备份已保存");
+                      backupPanel(false);
+                    }
+                  }}
+                >
+                  新建备份
+                </button>
+                <button
+                  onClick={async () => {
+                    const [path] = await choose("restore");
+                    if (path) restorePath(path);
+                  }}
+                >
+                  从备份恢复…
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+      {hits && (
+        <div className="shade" onMouseDown={() => H(undefined)}>
+          <div
+            className="modal results"
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <div className="row">
+              <h3 className="grow">全文搜索 · {q}</h3>
+              <button onClick={() => H(undefined)}>
+                <X />
+              </button>
+            </div>
+            {!hits.length && <small>没有找到相关段落</small>}
+            {hits.map((h) => {
+              const b = books.find((b) => b.book_id === h.book_id);
+              return (
+                <button
+                  key={h.book_id + "-" + h.start}
+                  onClick={() => {
+                    open({ ...b, pos: h.start });
+                    H(undefined);
+                  }}
+                >
+                  <b>
+                    {b?.title}　{h.chapter_title}
+                  </b>
+                  <p>{h.content}</p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      {edit && (
+        <div className="shade" onMouseDown={() => show(undefined)}>
+          <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
+            <div className="row">
+              <h3 className="grow">
+                {edit.book_id
+                  ? "图书信息"
+                  : "批量编辑 · " + picked.length + " 本"}
+              </h3>
+              <button onClick={() => show(undefined)}>
+                <X />
+              </button>
+            </div>
+            {edit.book_id && (
+              <button
+                onClick={async () => {
+                  const [p] = await choose("image");
+                  if (p) show({ ...edit, cover_path: p });
+                }}
+              >
+                {edit.cover_path ? "封面已选择" : "更换封面…"}
+              </button>
+            )}
+            {(edit.book_id
+              ? ["title", "author", "category", "tags"]
+              : ["category", "tags"]
+            ).map((k, i) => (
+              <label key={k}>
+                {
+                  (edit.book_id
+                    ? ["书名", "作者", "分类", "标签"]
+                    : ["分类", "标签"])[i]
+                }
+                <input
+                  value={edit[k] ?? ""}
+                  placeholder={k === "tags" ? "用逗号分隔" : ""}
+                  onChange={(e) => show({ ...edit, [k]: e.target.value })}
+                />
+              </label>
+            ))}
+            <label>
+              状态
+              <select
+                value={edit.status || ""}
+                onChange={(e) => show({ ...edit, status: e.target.value })}
+              >
+                {!edit.book_id && (
+                  <option disabled value="">
+                    保持原样
+                  </option>
+                )}
+                {Object.entries(statuses).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="row">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button
+                  key={n}
+                  onClick={() =>
+                    show({ ...edit, rating: n === edit.rating ? 0 : n })
+                  }
+                >
+                  <Star
+                    color="#ba8d42"
+                    fill={edit.rating >= n ? "#ba8d42" : "none"}
+                  />
+                </button>
+              ))}
+              <button
+                onClick={() => show({ ...edit, favorite: !edit.favorite })}
+              >
+                <Heart
+                  color="#c45a52"
+                  fill={edit.favorite ? "#c45a52" : "none"}
+                />
+                收藏
+              </button>
+            </div>
+            {edit.book_id && (
+              <>
+                <button
+                  className={edit.guarded ? "active" : ""}
+                  onClick={() => show({ ...edit, guarded: !edit.guarded })}
+                >
+                  <ShieldCheck />
+                  {edit.guarded
+                    ? "防剧透已开启 · AI 仅可读到进度"
+                    : "AI 可读全书 · 点击开启防剧透"}
+                </button>
+                <button
+                  onClick={async () => {
+                    const r = await api("export_markdown", {
+                      book_id: edit.book_id,
+                    });
+                    note("已导出到 " + r.path);
+                    show(undefined);
+                  }}
+                >
+                  导出 Markdown 工作区
+                </button>
+              </>
+            )}
+            <button
+              className="primary"
+              onClick={async () => {
+                const v = Object.fromEntries(
+                  Object.entries(edit).filter(([k]) =>
+                    [
+                      "title",
+                      "author",
+                      "category",
+                      "tags",
+                      "status",
+                      "favorite",
+                      "rating",
+                      "cover_path",
+                      "guarded",
+                    ].includes(k),
+                  ),
+                );
+                for (const id of edit.book_id ? [edit.book_id] : picked)
+                  await update({ book_id: id }, v);
+                show(undefined);
+                reset();
+              }}
+            >
+              保存
+            </button>
+            {edit.book_id && (
+              <button
+                style={{ color: "#bd5545" }}
+                onClick={async () => {
+                  if (!edit.removing) {
+                    show({ ...edit, removing: true });
+                    return;
+                  }
+                  await api("delete_book", {
+                    book_id: edit.book_id,
+                    confirm: true,
+                  });
+                  show(undefined);
+                  load();
+                }}
+              >
+                {edit.removing
+                  ? "确认移除图书、批注及进度？原始文件保留"
+                  : "从书库移除"}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {msg && <div className="toast">{msg}</div>}
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);

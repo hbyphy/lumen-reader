@@ -1,0 +1,39 @@
+# Lumen Reader 架构
+
+## 数据流
+
+    React / Tauri IPC ─┐
+    lumen CLI ─────────┼── lumen-core ── SQLite (WAL + FTS5)
+    lumen-mcp stdio ───┘        └─────── Books/ Markdown 工作区
+
+三个客户端共用 Rust Library。桌面进程负责本地文件选择、拖放、系统字体和窗口按钮，WebView 负责排版、文本选区与滚动测量。业务接口通过 Library::call 分发。CLI 和 stdio 共用 protocol::dispatch，在访问核心之前检查权限、参数类型、枚举、上下界和未知字段。
+
+## 文件和定位
+
+- 默认数据目录由 dirs::data_local_dir 加 Lumen Reader 得到。使用 LUMEN_HOME 可显式隔离测试库。每个库一个 library.sqlite。
+- 导入先复制到临时文件，用 SHA-256 查重。原始字节通过增量 BLOB 写入 books。TXT 流式校验 UTF-8，不能解码时按 GB18030 解码，兼容常见 GBK 文本。原始输入文件只读。
+- Markdown 使用 pulldown-cmark 提取文本和标题。EPUB 解析 container、OPF、spine 与 XHTML，提取标题、作者、封面和纯文本。WebView 不解析来自电子书的 HTML。单个 EPUB 条目上限 32 MiB，累计读取上限 512 MiB。封面仅支持 PNG、JPEG 和 WebP。
+- blocks 按 (book, start) 索引。非空段落去除首尾空白，末尾保留一个换行符。Unicode 标量偏移覆盖规范化全文，使用半开区间。原书文件字节偏移、UTF-16 code unit 和显示页码都不能直接代替这个位置。特别长的单段以 2,048 字符为单位切块，段落序号按块计。
+- 章节起点保存在 chapters。章序从 1 开始，目录更正不会改变全文偏移。笔记或分析引用使用 book_id、start 和 end，优先保留引用文本。
+- FTS5 使用 trigram 和外部内容表，事务内触发器更新索引。一、二字查询走块内子串扫描。检索结果按原文顺序分页，命中上下文可跨块，字面短语匹配限单个文本块。
+- 前端默认读取当前位置前后合计不超过 24,000 个字符。CSS 多栏负责单页和双页，翻页结束后按首个可见字符或段落更新位置。工具栏占用固定高度。临时侧栏在正文上方滑动，固定侧栏才改变可用宽度。
+
+## 并发与权限
+
+WAL 允许在后台导入时读取已提交内容。每个导入文件使用独立写事务，批量操作保留逐项结果。并发写入会排队，busy timeout 为 30 秒。界面通过本地 settings 检测新标注、偏好和跳转请求。open_location 只预览，真实阅读动作才会更新人类进度。
+
+human 由桌面入口创建。CLI 与 MCP 使用 agent 前缀命名进度。只有 human 生成访问历史和每日阅读时长、字数。时长按前台每 10 秒采样，静置约三分钟暂停。字数按进度增量估算，显式跳转不累计，每次正增量最多记 4,096 字。后退再读可能重复计算。读完数按用户设置的已读状态和完成时间统计。
+
+开启防剧透后，读取上界由核心在事务内查询人类进度得到。目录、搜索结果、上下文、选区、标注和分析都受此上界约束。分析另记录生成时可见的内容上限，防止回退进度时展示提前生成的分析。CLI 与 MCP 不能解除防剧透。书名、封面、作者、标签等书库元数据仍可见。
+
+权限由启动者设置。它约束本程序公开的工具，不会隔离其他程序的文件系统访问。数据库、备份和导出均为本地明文。同一账户下直接访问原件或数据库的程序有独立权限。仅向受信任的 Agent 提供写入和路径访问能力。第三方模型收到的文本由所用客户端及其提供商处理。
+
+## 备份与导出
+
+SQLite 在线快照包括原件、索引、笔记、分析记录和设置。恢复前生成 before-restore 快照。恢复前请关闭其他写入进程并使用可信备份。Markdown 工作区独立于数据库，外部编辑不会被重新导入。分析按主题追加，章节总结分文件写入。首次导出生成 chapters、notes 和 metadata.json，后续导出创建独立 export-* 子目录，避免覆盖手改文件。删除数据库中的标注或书籍不会清除已写出的 Markdown。
+
+## 协议与参考
+
+使用本地 stdio，每行一个 JSON-RPC 对象。支持 initialize、ping、tools/list、tools/call 和无响应通知。工具同时返回 JSON 文本与 structuredContent。定义来自 scripts/contracts.py，生成 core/src/tools.json 和两份参考手册。
+
+参考 [MCP 工具规范](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) 和 [stdio 传输规范](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)。

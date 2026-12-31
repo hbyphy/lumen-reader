@@ -1,0 +1,27 @@
+{
+  "name": "lumen-reader",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2",
+    "lucide-react": "^0.545",
+    "react": "^19",
+    "react-dom": "^19",
+    "@tailwindcss/vite": "^4",
+    "tailwindcss": "^4"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "typescript": "^5.9",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "vite": "^7",
+    "@vitejs/plugin-react": "^5",
+    "prettier": "^3"
+  }
+}
