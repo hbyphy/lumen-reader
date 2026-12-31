@@ -15,6 +15,79 @@ async function run() {
     throw Error("Unexpected library banner or missing generated book");
   if (!getComputedStyle(find(".caption")).fontFamily.includes("LXGW WenKai"))
     throw Error("Missing window font");
+  async function until(check, message) {
+    for (let i = 0; i < 75; i++) {
+      if (check()) return;
+      await pause(50);
+    }
+    throw Error(message);
+  }
+  const artwork = () => find(card + " .cover img");
+  await until(() => artwork()?.naturalWidth, "Missing test cover");
+  const art = artwork();
+  let frames = 0;
+  const nav = document.querySelectorAll(".sidebar .nav");
+  for (let i = 0; i < 24; i++) {
+    const recent = i % 2 === 0;
+    nav[recent ? 1 : 0].click();
+    // WebKit suspends animation frames when the test window is occluded.
+    if (
+      await Promise.race([
+        new Promise((resolve) => requestAnimationFrame(() => resolve(true))),
+        pause(100),
+      ])
+    )
+      frames++;
+    if (
+      artwork() !== art ||
+      !art.complete ||
+      !art.naturalWidth ||
+      find(card + " .cover svg")
+    )
+      throw Error("Cover remounted on switch " + i);
+    if (
+      find(".heading h1").textContent !== (recent ? "最近阅读" : "全部图书") ||
+      !!find(".shelf h3") !== recent ||
+      find(".sidebar .active") !== nav[recent ? 1 : 0]
+    )
+      throw Error("Mixed shelf on frame " + i);
+  }
+  import.meta.hot?.send("test:result", {
+    text: "Checked 24 switches (" + frames + " animation frames)",
+  });
+  nav[2].click();
+  await until(() => !find(card), "Filter out the book");
+  nav[0].click();
+  await until(() => find(card), "Restore the book");
+  if (!artwork() || artwork().src !== art.src || find(card + " .cover svg"))
+    throw Error("Lost cover after a filter removed the card");
+  const sources = '[title="导入与管理书源"]';
+  const sourceInput = 'textarea[aria-label="书源 JSON"]';
+  const submit = ".source-foot .primary";
+  const close = '[title="关闭书源管理"]';
+  find(sources).click();
+  await until(() => find(".source-tabs button:enabled"), "Open book sources");
+  find(".source-tabs button:nth-child(2)").click();
+  await until(() => find(sourceInput), "Paste sources tab");
+  await type(
+    sourceInput,
+    JSON.stringify([
+      { bookSourceName: "灯塔书局", bookSourceUrl: "https://example.org" },
+    ]),
+  );
+  find(submit).click();
+  await until(() => find(".source-row input")?.checked, "Source preview");
+  find(submit).click();
+  await until(() => find(".source-switch:enabled"), "Source import");
+  find(".source-switch").click();
+  const disabled = () => find('.source-switch[aria-checked="false"]:enabled');
+  await until(disabled, "Disable source");
+  find(close).click();
+  await until(() => !find(close), "Close book sources");
+  find(sources).click();
+  await until(disabled, "Saved source settings");
+  find(close).click();
+  await until(() => !find(close), "Close saved sources");
   const label = () => find(card + " .caption b");
   const name = label().textContent;
   const full =
@@ -383,7 +456,7 @@ async function run() {
   await click(".epub-image[title^='书中插图']");
   await click('dialog [title="打开图片链接"]');
   if (!arrived("最后一班船")) throw Error("Image link missing");
-  return "PASS · shelf titles · 23 geometry checks · typography · keyboard · 4 page effects · EPUB";
+  return "PASS · 24 shelf switches · book sources · shelf titles · 23 geometry checks · typography · keyboard · 4 page effects · EPUB";
 }
 run()
   .then((message) => report(message))

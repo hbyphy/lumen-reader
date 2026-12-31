@@ -124,6 +124,13 @@ h5 {
   overflow-wrap: anywhere;
   text-align: left;
 }
+.sidebar .nav {
+  transition: none;
+}
+.sidebar .nav:not(.active):hover {
+  background: transparent;
+  color: var(--main);
+}
 .nav small {
   margin-left: auto;
 }
@@ -171,6 +178,7 @@ textarea,
   padding: 3px;
 }
 .seg button {
+  transition: none;
   padding: 5px 9px;
 }
 .seg .on {

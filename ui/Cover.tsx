@@ -11,20 +11,67 @@ const palettes = [
   ["#b6684f", "#fcf0cf", "#d49b6f", "#7c3c32"],
   ["#e1d8c6", "#394951", "#92a4a7", "#4a6269"],
 ];
+// Reuse validated image URLs when a filter unmounts a card.
+// Books without artwork use the illustrated fallback. Loading is a separate state.
+const cache = new Map<number, string>();
+let size = 0;
+export function forgetCover(id: number) {
+  size -= cache.get(id)?.length ?? 0;
+  cache.delete(id);
+}
+function remember(id: number, src: string) {
+  forgetCover(id);
+  cache.set(id, src);
+  size += src.length;
+  while (size > 24 * 1024 * 1024 || cache.size > 192)
+    forgetCover(cache.keys().next().value!);
+}
 export default function Cover({ b }: { b: Data }) {
-  const [src, set] = useState("");
+  const id: number = b.book_id;
+  const [loaded, set] = useState<{ id: number; src: string }>();
+  const src = b.has_cover
+    ? loaded?.id === id
+      ? loaded.src
+      : cache.get(id)
+    : "";
   useEffect(() => {
-    if (b.has_cover)
-      api("get_cover", { book_id: b.book_id }).then((v) => set(v.cover));
-    else set("");
-  }, [b]);
+    if (!b.has_cover) {
+      set(undefined);
+      forgetCover(id);
+      return;
+    }
+    let alive = true;
+    api("get_cover", { book_id: id })
+      .then(async ({ cover }) => {
+        if (!alive) return;
+        if (!cover) {
+          forgetCover(id);
+          set({ id, src: "" });
+          return;
+        }
+        if (cache.get(id) !== cover) {
+          const img = new Image();
+          img.src = cover;
+          await img.decode();
+        }
+        if (!alive) return;
+        remember(id, cover);
+        set({ id, src: cover });
+      })
+      .catch(() => {
+        if (alive && !cache.has(id)) set({ id, src: "" });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [b, id]);
   const title = bookTitle(b);
   const i = (b.book_id - 1) % 8,
     [bg, ink, mid, deep] = palettes[i];
   return (
     <div className="cover" style={{ background: bg, color: ink }}>
-      {src ? (
-        <img src={src} />
+      {src === undefined ? null : src ? (
+        <img alt="" src={src} />
       ) : (
         <>
           <svg

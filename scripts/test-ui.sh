@@ -10,9 +10,12 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
+node --check tests/reader-ui.js
 python3 tests/books.py "$work/books"
 python3 tests/illustrated.py "$work/illustrated.epub"
 cargo run --locked -p lumen-core --example seed -- "$work/books"/* "$work/illustrated.epub"
+PYTHONPATH=tests python3 -c 'from illustrated import illustration; import sys, pathlib; pathlib.Path(sys.argv[1]).write_bytes(illustration())' "$work/cover.png"
+cargo run --locked -p lumen-core --bin lumen -- books update --book-id 6 --cover-path "$work/cover.png" --json
 cargo build --locked -p lumen-reader
 node_modules/.bin/vite --mode reader-test --host localhost &
 server=$!

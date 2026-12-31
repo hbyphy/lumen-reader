@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import Stats from "./Stats";
 import {
   ChartSpline,
+  Globe,
   Archive,
   ShieldCheck,
   Library,
@@ -26,9 +27,10 @@ import {
   Pause,
 } from "lucide-react";
 import { api, choose, win, Data, pct, statuses } from "./api";
-import Cover from "./Cover";
+import Cover, { forgetCover } from "./Cover";
 import { bookTitle, suggestedTitle, shortAuthor } from "./bookTitle";
 import Reader from "./Reader";
+import Sources from "./Sources";
 import "./style.css";
 const nav = [
   ["all", "全部图书", Library],
@@ -52,15 +54,26 @@ function App() {
     [sort, order] = useState("book_id"),
     [msg, note] = useState(""),
     [busy, wait] = useState(false);
+  const [sourcePaths, manageSources] = useState<string[]>();
   const [shelves, shelfList] = useState<Data[]>([]),
     [rule, shelfEdit] = useState<Data>(),
-    [ids, bookIds] = useState<number[]>([]);
+    [members, bookIds] = useState<{ key: string; ids: Set<number> }>();
+  const libraryScroll = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    libraryScroll.current?.scrollTo(0, 0);
+  }, [key]);
   const [backup, backupPanel] = useState(false),
     [restore, restorePath] = useState(""),
     [history, records] = useState<Data[]>([]);
   useEffect(() => {
-    if (key === "recent")
-      api("list_history", { limit: 100 }).then((r) => records(r.items));
+    if (key !== "recent" || reading) return;
+    let active = true;
+    api("list_history", { limit: 100 }).then((r) => {
+      if (active) records(r.items);
+    });
+    return () => {
+      active = false;
+    };
   }, [key, reading]);
   const [hits, H] = useState<Data[]>(),
     [rev, V] = useState(0);
@@ -94,18 +107,27 @@ function App() {
   }, [rev]);
   useEffect(() => {
     const r = shelves.find((v) => key === "s:" + v.name);
-    if (r)
-      api("list_books", { ...r, limit: 50000 }).then((v) =>
-        bookIds(v.items.map((b: Data) => b.book_id)),
-      );
+    if (!r) return;
+    let active = true;
+    api("list_books", { ...r, limit: 50000 }).then((v) => {
+      if (active)
+        bookIds({ key, ids: new Set(v.items.map((b: Data) => b.book_id)) });
+    });
+    return () => {
+      active = false;
+    };
   }, [shelves, key, books]);
   const load = () =>
     api("list_books", { limit: 50000 }).then((v) => set(v.items));
   const update = async (b: Data, v: Data) => {
     await api("update_book", { book_id: b.book_id, ...v });
+    if ("cover_path" in v) forgetCover(b.book_id);
     await load();
   };
   async function imports(paths: string[]) {
+    const configs = paths.filter((p) => /\.json$/i.test(p));
+    if (configs.length) manageSources(configs);
+    paths = paths.filter((p) => !/\.json$/i.test(p));
     if (!paths.length) return;
     wait(true);
     let n = 0,
@@ -163,6 +185,7 @@ function App() {
   }, [msg]);
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
+      if (document.querySelector(".source-dialog[open]")) return;
       if (e.metaKey && e.key === "o") choose("file").then(imports);
       if (e.metaKey && e.key === "f") {
         e.preventDefault();
@@ -175,7 +198,7 @@ function App() {
   }, []);
   const match = (b: Data, k: string) =>
     k === "all" ||
-    (k.startsWith("s:") && ids.includes(b.book_id)) ||
+    (k.startsWith("s:") && members?.key === k && members.ids.has(b.book_id)) ||
     (k === "recent"
       ? b.recent > 0
       : k === "favorite"
@@ -299,6 +322,14 @@ function App() {
                 <ChartSpline />
                 阅读统计
               </button>
+              <button
+                className="nav"
+                title="导入与管理书源"
+                onClick={() => manageSources([])}
+              >
+                <Globe />
+                书源管理
+              </button>
               <button className="nav" onClick={() => backupPanel(true)}>
                 <Archive />
                 备份与恢复
@@ -321,6 +352,11 @@ function App() {
                 <PanelLeft />
               </button>
               <div className="grow h-full" data-tauri-drag-region="" />
+              {!side && (
+                <button title="书源管理" onClick={() => manageSources([])}>
+                  <Globe />
+                </button>
+              )}
               <label className="find">
                 <Search />
                 <input
@@ -361,7 +397,7 @@ function App() {
                 {busy ? "正在导入…" : "导入图书"}
               </button>
             </header>
-            <section className="scroll grow" key={key}>
+            <section className="scroll grow" ref={libraryScroll}>
               {key === "stats" ? (
                 <Stats books={books} read={read} />
               ) : (
@@ -398,21 +434,24 @@ function App() {
                       </select>
                     )}
                   </div>
-                  {!rows.length && (
-                    <div className="empty">
-                      <BookOpen size={46} strokeWidth={1.2} />
-                      <h3>
-                        {books.length ? "没有符合条件的图书" : "从第一本书开始"}
-                      </h3>
-                      <p>拖放 TXT、EPUB、Markdown 或文件夹到这里</p>
-                      <button
-                        className="primary"
-                        onClick={() => choose("file").then(imports)}
-                      >
-                        选择图书
-                      </button>
-                    </div>
-                  )}
+                  {!rows.length &&
+                    !(key.startsWith("s:") && members?.key !== key) && (
+                      <div className="empty">
+                        <BookOpen size={46} strokeWidth={1.2} />
+                        <h3>
+                          {books.length
+                            ? "没有符合条件的图书"
+                            : "从第一本书开始"}
+                        </h3>
+                        <p>拖放 TXT、EPUB、Markdown 或文件夹到这里</p>
+                        <button
+                          className="primary"
+                          onClick={() => choose("file").then(imports)}
+                        >
+                          选择图书
+                        </button>
+                      </div>
+                    )}
                   <div className={list ? "rows" : "gridbooks"}>
                     {rows.map((b) => (
                       <div
@@ -880,6 +919,7 @@ function App() {
                     book_id: edit.book_id,
                     confirm: true,
                   });
+                  forgetCover(edit.book_id);
                   show(undefined);
                   load();
                 }}
@@ -891,6 +931,9 @@ function App() {
             )}
           </div>
         </div>
+      )}
+      {sourcePaths && (
+        <Sources paths={sourcePaths} close={() => manageSources(undefined)} />
       )}
       {msg && <div className="toast">{msg}</div>}
     </div>

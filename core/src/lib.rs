@@ -7,6 +7,7 @@ pub use import::epub::web_url;
 mod knowledge;
 pub mod protocol;
 mod query;
+mod sources;
 mod stats;
 fn now() -> i64 {
     chrono::Utc::now().timestamp_millis()
@@ -238,6 +239,11 @@ impl Library {
         self.execute("get_book", &json!({"book_id":b}))
     }
     pub fn call(&mut self, op: &str, a: &Value) -> Result<Value> {
+        // Only the desktop UI can explicitly import or contact a book source.
+        if op.starts_with("source_") {
+            ensure!(self.human, "E_PERMISSION: 请在阅读器内管理书源");
+            return self.sources(op, a);
+        }
         if matches!(op, "backup_library" | "restore_library") {
             return self.backup(op == "restore_library", a);
         }

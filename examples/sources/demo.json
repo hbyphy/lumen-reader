@@ -1,0 +1,22 @@
+{
+  "bookSourceName": "港口短篇（示例）",
+  "bookSourceUrl": "https://raw.githubusercontent.com/hbyphy/lumen-reader/v0.5.0/examples/sources",
+  "bookSourceGroup": "Lumen Reader",
+  "bookSourceType": 0,
+  "enabled": true,
+  "searchUrl": "/hbyphy/lumen-reader/v0.5.0/examples/sources/catalog.json",
+  "ruleSearch": {
+    "bookList": "$.books",
+    "name": "$.title",
+    "author": "$.author",
+    "bookUrl": "$.url"
+  },
+  "ruleToc": {
+    "chapterList": "$.chapters",
+    "chapterName": "$.title",
+    "chapterUrl": "$.url"
+  },
+  "ruleContent": {
+    "content": "$.paragraphs"
+  }
+}

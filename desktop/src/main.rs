@@ -14,6 +14,7 @@ async fn choose(kind: String) -> Vec<String> {
     let dialog = rfd::AsyncFileDialog::new();
     let files = match kind.as_str() {
         "folder" => dialog.pick_folder().await.map(|f| vec![f]),
+        "source" => dialog.add_filter("书源 JSON", &["json"]).pick_files().await,
         "image" => dialog
             .add_filter("封面", &["png", "jpg", "jpeg", "webp"])
             .pick_file()
