@@ -112,7 +112,13 @@ assert (workspace / "original/book.txt").read_bytes() in [
     f.read_bytes() for f in (root / "books").glob("*.txt")
 ]
 call("get_reader_preferences")
-call("set_reader_preferences", mode="double", size=19)
+assert (
+    call("set_reader_preferences", mode="double", size=19, weight=500)["preferences"][
+        "weight"
+    ]
+    == 500
+)
+assert cli("prefs", "set", "--weight", "400")["preferences"]["weight"] == 400
 assert call("get_statistics")["days"] == []
 # A second fixture exercises binary data and typed links without embedding XHTML.
 from illustrated import make

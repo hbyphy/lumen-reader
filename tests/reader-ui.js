@@ -71,6 +71,93 @@ async function run() {
         stage + " " + g.slice(0, 65) + " -> " + geometry().slice(0, 65),
       );
   };
+  const key = async (key, mods = { metaKey: true }, node = document.body) => {
+    const e = new KeyboardEvent("keydown", {
+      key,
+      ...mods,
+      cancelable: true,
+      bubbles: true,
+    });
+    node.dispatchEvent(e);
+    await pause(100);
+    return e.defaultPrevented;
+  };
+  const fontSize = () => parseFloat(getComputedStyle(find("article")).fontSize);
+  if (!(await key("=")) || fontSize() !== 22) throw Error("Cmd = failed");
+  if (!(await key("+", { metaKey: true, shiftKey: true })) || fontSize() !== 23)
+    throw Error("Cmd + failed");
+  await key("-");
+  if (fontSize() !== 22) throw Error("Cmd minus failed");
+  await key("0");
+  if (fontSize() !== 21) throw Error("Cmd 0 failed");
+  await key(",");
+  await click(".font-choice");
+  const input = find('[aria-label="搜索字体"]');
+  const options = () =>
+    Array.from(document.querySelectorAll(".font-list [role=option]"));
+  if (!options().length) throw Error("Empty font picker");
+  const names = options().map((row) => row.dataset.family);
+  if (new Set(names).size !== names.length)
+    throw Error("Duplicate font family");
+  if ((await key("+", { metaKey: true }, input)) || fontSize() !== 21)
+    throw Error("Text input swallowed zoom");
+  const wenkai =
+    names.includes("LXGW WenKai") && names.includes("LXGW WenKai Mono");
+  const search = async (text) => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    ).set.call(input, text);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await pause(120);
+  };
+  if (wenkai) {
+    for (const needle of ["霞鹜", "wenkai"]) {
+      await search(needle);
+      if (
+        options()[0]?.dataset.family !== "LXGW WenKai" ||
+        options()[1]?.dataset.family !== "LXGW WenKai Mono"
+      )
+        throw Error("WenKai pair missing for " + needle);
+    }
+    await search("等宽");
+    await key("Enter", {}, input);
+    await pause(320);
+    if (!find("article").style.fontFamily.includes("WenKai Mono"))
+      throw Error("Font not applied");
+    const weight = find(".weight-choice select");
+    if (weight?.querySelector('option[value="500"]')) {
+      weight.value = "500";
+      weight.dispatchEvent(new Event("change", { bubbles: true }));
+      await pause(150);
+      if (getComputedStyle(find("article")).fontWeight !== "500")
+        throw Error("Weight not applied");
+    }
+    await click(".font-choice");
+    await click('[data-family="Songti SC"]');
+  } else await key("Escape", {}, input);
+  await click('[aria-label="增大字号"]');
+  if (fontSize() !== 22) throw Error("Size button");
+  await click('[aria-label="恢复默认字号"]');
+  await click('header [title="排版"]');
+  const edgeGeometry = geometry();
+  await key("i", {});
+  const hover = (y) =>
+    find("article").dispatchEvent(
+      new PointerEvent("pointermove", {
+        pointerType: "mouse",
+        clientY: y,
+        bubbles: true,
+      }),
+    );
+  hover(3);
+  await pause(300);
+  if (find("header").inert || !find(".immersed")) throw Error("Edge peek");
+  hover(250);
+  await pause(550);
+  if (!find("header").inert) throw Error("Peek did not end");
+  verify(edgeGeometry, "Edge peek moved page");
+  await key("i", {});
   for (const mode of [1, 2, 3]) {
     await click(".navigation .seg button:nth-child(" + mode + ")");
     if (!find(".navigation .seg button:nth-child(" + mode + ").on"))
@@ -147,6 +234,7 @@ async function run() {
   }
   for (const style of ["curl", "slide", "fade", "none"]) {
     await click('header [title="排版"]');
+    await click(".settings-switch button:nth-child(2)");
     const choice = find('select[aria-label="翻页效果"]');
     choice.value = style;
     choice.dispatchEvent(new Event("change", { bubbles: true }));
@@ -170,6 +258,15 @@ async function run() {
   if (!image || !image.naturalWidth) throw Error("No illustration");
   await click(".epub-image");
   if (!find("dialog[open] img")) throw Error("No image viewer");
+  const sizeBefore = fontSize();
+  await key("+");
+  if (
+    find("dialog output")?.textContent !== "125%" ||
+    fontSize() !== sizeBefore
+  )
+    throw Error("Image zoom shortcut");
+  await key("0");
+  if (find(".zoomed")) throw Error("Image reset shortcut");
   await click('[title="放大"]');
   if (!find(".zoomed")) throw Error("No zoom");
   await click('[title="关闭插图"]');
@@ -209,7 +306,7 @@ async function run() {
   await click(".epub-image[title^='书中插图']");
   await click('dialog [title="打开图片链接"]');
   if (!arrived("最后一班船")) throw Error("Image link missing");
-  return "PASS · 22 geometry checks · 4 page effects · EPUB";
+  return "PASS · 23 geometry checks · typography · keyboard · 4 page effects · EPUB";
 }
 run()
   .then((message) => report(message))

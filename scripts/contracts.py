@@ -23,6 +23,7 @@ before 500 0 人类进度之前的字数
 after 500 0 人类进度之后的字数
 rating 4 0 星级
 size 21 14 字号
+weight 400 100 字重
 width 680 340 栏宽
 margin 40 8 页边距
 indent 2 0 首行缩进
@@ -42,6 +43,7 @@ paragraph 14 0 段间距""".splitlines():
             after=32768,
             rating=5,
             size=42,
+            weight=900,
             width=1200,
             margin=120,
             indent=4,
@@ -155,7 +157,7 @@ ok = shape("ok:b")
 imp = shape("book_id? duplicate?:b error?:s path?:s")
 impout = shape("book_id? duplicate?:b total?")
 impout["properties"]["items"] = array(imp)
-pref = "immersive pin_toc pin_notes mode turn font size line spacing paragraph width margin indent theme color background"
+pref = "immersive pin_toc pin_notes mode turn font weight size line spacing paragraph width margin indent theme color background"
 preferences = obj(
     dict(
         preferences=dict(

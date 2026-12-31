@@ -2419,6 +2419,15 @@
                 "Songti"
               ]
             },
+            "weight": {
+              "type": "integer",
+              "description": "字重",
+              "examples": [
+                400
+              ],
+              "minimum": 100,
+              "maximum": 900
+            },
             "size": {
               "type": "integer",
               "description": "字号",
@@ -2580,6 +2589,15 @@
           "examples": [
             "Songti"
           ]
+        },
+        "weight": {
+          "type": "integer",
+          "description": "字重",
+          "examples": [
+            400
+          ],
+          "minimum": 100,
+          "maximum": 900
         },
         "size": {
           "type": "integer",
@@ -2745,6 +2763,15 @@
               "examples": [
                 "Songti"
               ]
+            },
+            "weight": {
+              "type": "integer",
+              "description": "字重",
+              "examples": [
+                400
+              ],
+              "minimum": 100,
+              "maximum": 900
             },
             "size": {
               "type": "integer",

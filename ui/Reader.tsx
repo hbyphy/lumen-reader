@@ -18,10 +18,12 @@ import {
   Search,
   PanelLeft,
   Maximize,
-  Type,
+  ChevronDown,
   Edit3,
 } from "lucide-react";
-import { controls, Data, api, win, defaults, themes, fonts } from "./api";
+import { controls, Data, api, win, defaults, themes } from "./api";
+import ReaderSettings, { fontStyle } from "./ReaderSettings";
+import { zoomKey, minSize, maxSize } from "./zoom";
 const length = (v: string) => Array.from(v).length;
 export default function Reader({
   book,
@@ -35,7 +37,6 @@ export default function Reader({
   const [left, L] = useState(false),
     [setting, S] = useState(false),
     [prefs, P] = useState(defaults),
-    [faces, F] = useState<string[]>([]),
     [toc, T] = useState<Data[]>([]),
     [chunk, C] = useState<Data>(),
     [pos, X] = useState(book.pos),
@@ -51,11 +52,74 @@ export default function Reader({
     [sel, Z] = useState<Data>(),
     [guard, G] = useState(book.guarded);
   const [seeking, seek] = useState<number>();
+  const [detail, showDetail] = useState<Detail>();
   const hidden = !!prefs.immersive;
+  const [peek, setPeek] = useState(false);
+  const quiet = hidden && !peek && !setting;
+  const [feedback, setFeedback] = useState(false);
+  const feedbackTimer = useRef(0);
+  const [hoverAt, setHoverAt] = useState<number>();
+  const previewAt = seeking ?? hoverAt;
+  const previewChapter =
+    previewAt == null
+      ? null
+      : toc.find((c) => c.start <= previewAt && c.end > previewAt);
+  const sizeRef = useRef(defaults.size);
+  sizeRef.current = prefs.size;
+  function resize(step: number) {
+    const value =
+      step === 0
+        ? defaults.size
+        : Math.min(maxSize, Math.max(minSize, sizeRef.current + step));
+    sizeRef.current = value;
+    change({ size: value });
+    window.clearTimeout(feedbackTimer.current);
+    setFeedback(!setting);
+    feedbackTimer.current = window.setTimeout(() => setFeedback(false), 1000);
+  }
+  useEffect(
+    () => () => {
+      window.clearTimeout(feedbackTimer.current);
+    },
+    [],
+  );
+  // Peek at the controls from either edge without changing the saved reading mode.
+  useEffect(() => {
+    if (!hidden || detail) {
+      setPeek(false);
+      return;
+    }
+    let timer = 0;
+    function leave() {
+      if (!timer)
+        timer = window.setTimeout(() => {
+          setPeek(false);
+          timer = 0;
+        }, 230);
+    }
+    function move(e: PointerEvent) {
+      if (e.pointerType !== "mouse" || e.buttons || detail) return;
+      const edge = Math.min(e.clientY, window.innerHeight - e.clientY);
+      if (
+        edge <= 14 ||
+        (e.target as Element).closest?.(".chrome,.reader-settings")
+      ) {
+        clearTimeout(timer);
+        timer = 0;
+        if (edge <= 14) setPeek(true);
+      } else leave();
+    }
+    window.addEventListener("pointermove", move);
+    document.documentElement.addEventListener("pointerleave", leave);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pointermove", move);
+      document.documentElement.removeEventListener("pointerleave", leave);
+    };
+  }, [hidden, detail]);
   const pinnedLeft = !!prefs.pin_toc && left;
   const pinnedRight = !!prefs.pin_notes && right && window.innerWidth > 990;
   const motion = useRef<Turn | null>(null);
-  const [detail, showDetail] = useState<Detail>();
   type Location = {
     pos: number;
     origin: number;
@@ -118,12 +182,19 @@ export default function Reader({
   const wheel = useRef({ last: 0, sum: 0, fired: false });
   const clickTimer = useRef<number>(0);
   useEffect(() => {
-    controls(hidden);
+    controls(quiet);
     return () => {
-      if (hidden) controls(false);
+      if (quiet) controls(false);
     };
-  }, [hidden]);
+  }, [quiet]);
+  function toggleSettings() {
+    setFeedback(false);
+    if (!setting) dismissFloating();
+    S(!setting);
+  }
   function focusMode() {
+    setPeek(false);
+    setHoverAt(undefined);
     S(false);
     dismissFloating();
     change({ immersive: !hidden });
@@ -309,7 +380,34 @@ export default function Reader({
   }
   const preferenceQueue = useRef(Promise.resolve());
   const revision = useRef(0);
+  const scrollAnchor = useRef<{ node: HTMLElement; fraction: number } | null>(
+    null,
+  );
   function change(p: Data) {
+    // Preserve the visible part of a long paragraph while adjusting typography.
+    if (
+      !paged &&
+      ref.current &&
+      [
+        "font",
+        "weight",
+        "size",
+        "line",
+        "spacing",
+        "paragraph",
+        "width",
+        "margin",
+        "indent",
+      ].some((k) => k in p)
+    ) {
+      const top = ref.current.scrollTop;
+      const node = elements().find((e) => e.offsetTop + e.offsetHeight > top);
+      if (node)
+        scrollAnchor.current = {
+          node,
+          fraction: (top - node.offsetTop) / Math.max(1, node.offsetHeight),
+        };
+    }
     revision.current++;
     P((old) => ({ ...old, ...p }));
     preferenceQueue.current = preferenceQueue.current
@@ -323,7 +421,6 @@ export default function Reader({
     api("get_reader_preferences").then((r) => {
       if (revision.current === 0) P({ ...defaults, ...r.preferences });
     });
-    fonts().then(F);
     chapters();
     jump(book.pos, !preview.current);
     const poll = setInterval(async () => {
@@ -435,6 +532,13 @@ export default function Reader({
       el.scrollTop = saved.top;
       return;
     }
+    const anchor = scrollAnchor.current;
+    scrollAnchor.current = null;
+    if (!paged && anchor?.node.isConnected) {
+      el.scrollTop =
+        anchor.node.offsetTop + anchor.fraction * anchor.node.offsetHeight;
+      return;
+    }
     let target = p.offsetLeft;
     if (paged && p.getClientRects().length > 1) {
       const node = p.querySelector("p");
@@ -478,6 +582,7 @@ export default function Reader({
     prefs.width,
     prefs.margin,
     prefs.font,
+    prefs.weight,
     prefs.line,
     prefs.spacing,
     prefs.paragraph,
@@ -662,7 +767,29 @@ export default function Reader({
     };
     el?.addEventListener("wheel", swipe, { passive: false });
     const f = (e: KeyboardEvent) => {
-      if (detail || drag.current) return;
+      if (detail || drag.current || e.defaultPrevented || e.isComposing) return;
+      const editing = (e.target as Element).closest?.(
+        "textarea,input:not([type=range]),[contenteditable=true]",
+      );
+      if (!draft && !edit && !editing) {
+        const zoom = zoomKey(e);
+        if (zoom !== undefined) {
+          e.preventDefault();
+          resize(zoom);
+          return;
+        }
+        if (e.metaKey && !e.altKey && !e.ctrlKey && e.key === ",") {
+          e.preventDefault();
+          toggleSettings();
+          return;
+        }
+      }
+      if (e.key === "Escape" && setting) {
+        e.preventDefault();
+        S(false);
+        return;
+      }
+      if (editing && e.key !== "Escape") return;
       if (
         trail.length &&
         ((e.metaKey && e.key === "[") || (e.altKey && e.key === "ArrowLeft"))
@@ -676,7 +803,11 @@ export default function Reader({
         (e.target as HTMLElement).matches?.("button:focus-visible")
       )
         return;
-      if ((e.target as HTMLElement).matches?.("input,select,textarea")) return;
+      if (
+        e.key !== "Escape" &&
+        (e.target as HTMLElement).matches?.("input,select,textarea")
+      )
+        return;
       if (
         e.key.toLowerCase() === "i" &&
         !e.metaKey &&
@@ -704,8 +835,7 @@ export default function Reader({
         turn(["ArrowLeft", "PageUp"].includes(e.key) || e.shiftKey ? -1 : 1);
       }
       if (e.key === "Escape") {
-        if (setting) S(false);
-        else if (draft) D(undefined);
+        if (draft) D(undefined);
         else if (edit) E(undefined);
         else if (sel) Z(undefined);
         else if ((left && !pinnedLeft) || (right && !pinnedRight))
@@ -715,11 +845,17 @@ export default function Reader({
       }
       if (e.metaKey && e.key === "f") {
         e.preventDefault();
+        S(false);
         if (hidden) focusMode();
         L(true);
         A(true);
       }
-      if (e.metaKey && e.key === "b") toggleRail("left");
+      if (e.metaKey && e.key === "b") {
+        e.preventDefault();
+        S(false);
+        A(false);
+        toggleRail("left");
+      }
     };
     window.addEventListener("keydown", f);
     return () => {
@@ -732,6 +868,15 @@ export default function Reader({
     <main
       className={"reader " + (hidden ? "immersed" : "")}
       data-occluded={occluded || undefined}
+      onClickCapture={(e) => {
+        if (
+          setting &&
+          !(e.target as Element).closest(
+            ".reader-settings,[aria-controls=reader-settings]",
+          )
+        )
+          S(false);
+      }}
       style={{
         background: prefs.background || paper,
         color: prefs.color || ink,
@@ -739,7 +884,7 @@ export default function Reader({
     >
       <div className="chrome top-chrome">
         <div
-          inert={!hidden}
+          inert={!quiet}
           style={{ paddingLeft: pinnedLeft ? 258 : 32 }}
           className="running-head"
           data-tauri-drag-region=""
@@ -748,7 +893,7 @@ export default function Reader({
             {ch?.title || book.title}
           </button>
         </div>
-        <header inert={hidden} data-tauri-drag-region="">
+        <header inert={quiet} data-tauri-drag-region="">
           <button onClick={close}>
             <ChevronLeft />
             书库
@@ -756,11 +901,24 @@ export default function Reader({
           <button onClick={() => toggleRail("left")} title="目录">
             <PanelLeft />
           </button>
-          <div
-            className="grow truncate text-center text-sm"
-            data-tauri-drag-region=""
-          >
-            {book.title}　·　{ch?.title}
+          <div className="reader-title" data-tauri-drag-region="">
+            <button
+              title={book.title + (ch ? " · " + ch.title : "")}
+              aria-label="查看当前章节目录"
+              onClick={() => {
+                A(false);
+                if (!left || !search) toggleRail("left");
+              }}
+            >
+              <span>{book.title}</span>
+              {ch && (
+                <>
+                  <i>·</i>
+                  <strong>{ch.title}</strong>
+                </>
+              )}
+              <ChevronDown />
+            </button>
           </div>
           <button
             title="搜索"
@@ -800,10 +958,20 @@ export default function Reader({
           <button title="批注与分析" onClick={() => toggleRail("right")}>
             <MessageSquareText />
           </button>
-          <button title="排版" onClick={() => S(!setting)}>
-            <Type />
+          <button
+            className={"type-trigger" + (setting ? " active" : "")}
+            title="排版"
+            aria-label="排版"
+            aria-expanded={setting}
+            aria-controls="reader-settings"
+            onClick={toggleSettings}
+          >
+            Aa
           </button>
-          <button title="收起工具栏 · I" onClick={focusMode}>
+          <button
+            title={hidden ? "保持显示工具栏 · I" : "收起工具栏 · I"}
+            onClick={focusMode}
+          >
             <PanelTopClose />
           </button>
           <button
@@ -921,7 +1089,8 @@ export default function Reader({
                 position: "relative",
                 width: "100%",
                 maxWidth: prefs.width * (double ? 2 : 1),
-                fontFamily: '"' + prefs.font + '",serif',
+                fontFamily: fontStyle(prefs.font),
+                fontWeight: prefs.weight,
                 fontSize: prefs.size,
                 lineHeight: prefs.line,
                 letterSpacing: prefs.spacing,
@@ -967,13 +1136,24 @@ export default function Reader({
               )}
             </article>
           </div>
+          {feedback && !setting && (
+            <output className="size-feedback" role="status">
+              字号 {prefs.size} px
+            </output>
+          )}
+          {previewAt != null && !quiet && (
+            <div className="seek-preview">
+              {previewChapter?.title}　
+              {Math.floor((100 * previewAt) / book.length)}%
+            </div>
+          )}
           <div className="chrome bottom-chrome">
-            <div inert={!hidden} className="running-foot">
+            <div inert={!quiet} className="running-foot">
               <button title="显示工具栏 · I" onClick={focusMode}>
                 {Math.floor((pos * 100) / book.length)}%
               </button>
             </div>
-            <footer inert={hidden} className="navigation">
+            <footer inert={quiet} className="navigation">
               <div className="seg" title="阅读方式 · M 切换">
                 {["滚动", "单页", "双页"].map((label, i) => (
                   <button
@@ -1006,13 +1186,36 @@ export default function Reader({
                 min={0}
                 max={book.length - 1}
                 value={seeking ?? pos}
+                onPointerMove={(e) => {
+                  const box = e.currentTarget.getBoundingClientRect();
+                  setHoverAt(
+                    Math.round(
+                      (book.length - 1) *
+                        Math.max(
+                          0,
+                          Math.min(
+                            1,
+                            (e.clientX - box.left - 8) /
+                              Math.max(1, box.width - 16),
+                          ),
+                        ),
+                    ),
+                  );
+                }}
+                onPointerLeave={() => setHoverAt(undefined)}
+                onPointerCancel={() => {
+                  setHoverAt(undefined);
+                  seek(undefined);
+                }}
                 onChange={(e) => seek(+e.target.value)}
                 onPointerUp={(e) => {
                   jump(+e.currentTarget.value);
+                  setHoverAt(undefined);
                   seek(undefined);
                   e.currentTarget.blur();
                 }}
                 onKeyUp={(e) => {
+                  if (seeking == null) return;
                   jump(+e.currentTarget.value);
                   seek(undefined);
                 }}
@@ -1029,11 +1232,11 @@ export default function Reader({
                 <ChevronsRight />
               </button>
               <button
-                title="收起工具栏 · I"
+                title={hidden ? "保持显示工具栏 · I" : "收起工具栏 · I"}
                 className="quiet"
                 onClick={focusMode}
               >
-                沉浸
+                {hidden ? "常显" : "沉浸"}
               </button>
             </footer>
           </div>
@@ -1202,117 +1405,12 @@ export default function Reader({
         </div>
       )}
       {setting && (
-        <div className="popover">
-          <div className="seg">
-            {["连续", "分页", "双页"].map((t, i) => (
-              <button
-                className={
-                  "grow " +
-                  (prefs.mode === ["scroll", "page", "double"][i] ? "on" : "")
-                }
-                key={t}
-                onClick={() =>
-                  change({ mode: ["scroll", "page", "double"][i] })
-                }
-              >
-                {t}
-              </button>
-            ))}
-          </div>
-          <label className="turn-style">
-            <span>翻页效果</span>
-            <select
-              aria-label="翻页效果"
-              value={prefs.turn}
-              onChange={(e) => change({ turn: e.target.value })}
-            >
-              <option value="curl">仿真卷页</option>
-              <option value="slide">左右滑动</option>
-              <option value="fade">淡入淡出</option>
-              <option value="none">无动画</option>
-            </select>
-          </label>
-          {(!paged || prefs.turn === "curl") && (
-            <small className="turn-tip">
-              {!paged
-                ? "切换到单页或双页后生效"
-                : "从书页外缘向内拖动，松手翻页"}
-            </small>
-          )}
-          <label>
-            字体
-            <select
-              value={prefs.font}
-              onChange={(e) => change({ font: e.target.value })}
-            >
-              {Array.from(
-                new Set([
-                  "Songti SC",
-                  "PingFang SC",
-                  "Kaiti SC",
-                  "LXGW WenKai",
-                  ...faces,
-                ]),
-              ).map((f) => (
-                <option key={f}>{f}</option>
-              ))}
-            </select>
-          </label>
-          {Object.entries({
-            size: ["字号", 14, 42, 1],
-            line: ["行距", 1.2, 2.8, 0.05],
-            spacing: ["字间距", 0, 6, 0.1],
-            paragraph: ["段间距", 0, 48, 1],
-            width: ["页宽", 340, 1200, 10],
-            indent: ["缩进", 0, 4, 1],
-            margin: ["边距", 8, 120, 2],
-          }).map(([k, [label, min, max, step]]) => (
-            <label key={k}>
-              {label}
-              <input
-                type="range"
-                min={min}
-                max={max}
-                step={step}
-                value={prefs[k]}
-                onChange={(e) => change({ [k]: +e.target.value })}
-              />
-              <output>{prefs[k]}</output>
-            </label>
-          ))}
-          <div className="row justify-between">
-            {Object.keys(themes).map((k, i) => (
-              <button
-                key={k}
-                title={["白色", "暖纸", "浅绿", "深色", "OLED"][i]}
-                style={{
-                  background: themes[k][0],
-                  color: themes[k][1],
-                  border: "1px solid #8885",
-                  borderRadius: "50%",
-                  height: 36,
-                  width: 36,
-                  outline: prefs.theme === k ? "2px solid var(--main)" : "",
-                }}
-                onClick={() => change({ theme: k, background: "", color: "" })}
-              >
-                文
-              </button>
-            ))}
-          </div>
-          <div className="row justify-between">
-            {["background", "color"].map((k, i) => (
-              <label key={k}>
-                {i ? "文字" : "背景"}
-                <input
-                  type="color"
-                  value={prefs[k] || themes[prefs.theme][i]}
-                  onChange={(e) => change({ [k]: e.target.value })}
-                />
-              </label>
-            ))}
-          </div>
-        </div>
+        <ReaderSettings
+          prefs={prefs}
+          change={change}
+          resize={resize}
+          close={() => S(false)}
+        />
       )}
       {edit && (
         <div className="shade" onClick={() => E(undefined)}>

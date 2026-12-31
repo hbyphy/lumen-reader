@@ -6,6 +6,8 @@ export const api = (op: string, args: Data = {}) =>
   invoke<Data>("run", { op, args });
 export const choose = (kind: string) => invoke<string[]>("choose", { kind });
 export const fonts = () => invoke<string[]>("fonts");
+export const fontWeights = (family: string) =>
+  invoke<number[]>("font_weights", { family });
 export const pct = (b: Data) =>
   b.status === "finished" ? 100 : Math.floor((b.pos * 100) / b.length);
 export const statuses: Record<string, string> = {
@@ -20,6 +22,7 @@ export const defaults: Data = {
   immersive: false,
   font: "Songti SC",
   size: 21,
+  weight: 400,
   line: 1.95,
   spacing: 0.6,
   paragraph: 16,

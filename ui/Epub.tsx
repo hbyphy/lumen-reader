@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { zoomKey } from "./zoom";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUpRight, X, ZoomIn, ZoomOut } from "lucide-react";
 import { api, Data, openWeb } from "./api";
 
@@ -232,7 +233,30 @@ export function EpubDetail({
   go: (target: number) => void;
   activate: Action;
 }) {
-  const [zoom, setZoom] = useState(false);
+  const [scale, setScale] = useState(1);
+  const [ratio, setRatio] = useState(1);
+  const viewport = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = viewport.current;
+    if (!el) return;
+    el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
+    el.scrollTop = (el.scrollHeight - el.clientHeight) / 2;
+  }, [scale, ratio]);
+  const zoom = scale > 1;
+  const toggleZoom = () => setScale(zoom ? 1 : 2);
+  useEffect(() => {
+    if (detail.kind !== "image") return;
+    const key = (event: KeyboardEvent) => {
+      const step = zoomKey(event);
+      if (step === undefined) return;
+      event.preventDefault();
+      setScale((current) =>
+        step === 0 ? 1 : Math.min(4, Math.max(1, current + step * 0.25)),
+      );
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [detail.kind]);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const el = dialog.current!;
@@ -258,6 +282,7 @@ export function EpubDetail({
       {detail.kind === "image" ? (
         <>
           <div
+            ref={viewport}
             className={"epub-zoom " + (zoom ? "zoomed" : "")}
             onClick={(e) => {
               if (e.currentTarget === e.target) close();
@@ -266,11 +291,27 @@ export function EpubDetail({
             <img
               src={detail.src}
               alt={detail.alt}
-              onClick={() => setZoom(!zoom)}
+              onLoad={(e) =>
+                setRatio(
+                  e.currentTarget.naturalWidth / e.currentTarget.naturalHeight,
+                )
+              }
+              style={{
+                width:
+                  "min(" +
+                  scale * 100 +
+                  "%, calc((100vh - 90px) * " +
+                  ratio * scale +
+                  "))",
+              }}
+              onClick={toggleZoom}
             />
           </div>
           <div className="row">
             <span>{detail.alt}</span>
+            {zoom && (
+              <output aria-label="图片缩放">{Math.round(scale * 100)}%</output>
+            )}
             {detail.link && (
               <button
                 className="flex items-center gap-1 whitespace-nowrap"
@@ -281,10 +322,7 @@ export function EpubDetail({
                 {detail.link.kind === "external" ? "查看外链" : "前往书内链接"}
               </button>
             )}
-            <button
-              title={zoom ? "还原" : "放大"}
-              onClick={() => setZoom(!zoom)}
-            >
+            <button title={zoom ? "还原" : "放大"} onClick={toggleZoom}>
               {zoom ? <ZoomOut /> : <ZoomIn />}
             </button>
             <button title="关闭插图" onClick={close}>

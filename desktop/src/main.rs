@@ -44,11 +44,52 @@ async fn choose(kind: String) -> Vec<String> {
 }
 #[tauri::command]
 fn fonts() -> Vec<String> {
+    #[cfg(target_os = "macos")]
+    let mut f: Vec<String> = core_text::font_collection::get_family_names()
+        .iter()
+        .map(|family| family.to_string())
+        .collect();
+    #[cfg(not(target_os = "macos"))]
     let mut f = font_kit::source::SystemSource::new()
         .all_families()
         .unwrap_or_default();
     f.sort();
+    f.dedup();
     f
+}
+
+// Use descriptors, not opened font files. A single collection (TTC) may
+// contain a number of faces whose weights differ from the default face.
+#[tauri::command]
+fn font_weights(family: String) -> Vec<u16> {
+    #[cfg(target_os = "macos")]
+    {
+        use core_text::{font_collection, font_descriptor::TraitAccessors};
+        const STEPS: [f64; 9] = [-0.8, -0.6, -0.23, 0., 0.2, 0.3, 0.4, 0.56, 0.62];
+        if let Some(faces) =
+            font_collection::create_for_family(&family).and_then(|c| c.get_descriptors())
+        {
+            let mut weights: Vec<u16> = faces
+                .iter()
+                .map(|face| {
+                    let weight = face.traits().normalized_weight();
+                    let idx = STEPS
+                        .windows(2)
+                        .take_while(|p| weight > (p[0] + p[1]) / 2.)
+                        .count();
+                    100 * (idx as u16 + 1)
+                })
+                .collect();
+            weights.sort_unstable();
+            weights.dedup();
+            if !weights.is_empty() {
+                return weights;
+            }
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = family;
+    vec![400]
 }
 #[tauri::command]
 fn window_controls(window: tauri::WebviewWindow, hidden: bool) -> Result<(), String> {
@@ -91,6 +132,7 @@ fn main() {
             run,
             choose,
             fonts,
+            font_weights,
             window_controls,
             open_web
         ])
