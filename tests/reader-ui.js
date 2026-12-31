@@ -1,12 +1,88 @@
 // Run only in a generated development library.
+import { suggestedTitle, shortAuthor } from "../ui/bookTitle";
 import { pageTurn } from "../ui/pageTurn";
 window.addEventListener("error", (e) => report(e.message));
 const find = (s) => document.querySelector(s);
 const pause = (t) => new Promise((r) => setTimeout(r, t));
 async function run() {
-  for (let i = 0; i < 60 && !find(".resume"); i++) await pause(70);
-  find(".resume").click();
+  const card = '[data-book-id="6"]';
+  for (let i = 0; i < 60 && !find(card); i++) await pause(70);
+  if (
+    !find(card) ||
+    find(".resume") ||
+    find(".shelf").innerText.includes("继续阅读")
+  )
+    throw Error("Unexpected library banner or missing generated book");
+  if (!getComputedStyle(find(".caption")).fontFamily.includes("LXGW WenKai"))
+    throw Error("Missing window font");
+  const label = () => find(card + " .caption b");
+  const name = label().textContent;
+  const full =
+    name + "【海岸书局出品！读者联袂推荐，豆瓣评分9.7！】（套装上下册）";
+  for (const suffix of [
+    "（上册）",
+    "【第二卷】",
+    "：潮水与洋流",
+    " (Revised Edition)",
+  ]) {
+    if (suggestedTitle(name + suffix) !== name + suffix)
+      throw Error("Volume or subtitle lost");
+  }
+  if (
+    suggestedTitle(full) !== name ||
+    shortAuthor("林泊舟 (Lin Bozhou)") !== "林泊舟"
+  )
+    throw Error("Unexpected shelf name");
+  async function type(selector, value) {
+    const el = find(selector);
+    Object.getOwnPropertyDescriptor(
+      Object.getPrototypeOf(el),
+      "value",
+    ).set.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    await pause(140);
+  }
+  async function save() {
+    find(".book-info .primary").click();
+    for (let n = 0; n < 50 && find(".book-info"); n++) await pause(60);
+    await pause(200);
+  }
+  find(card + " .more").click();
+  await pause(150);
+  find(".full-name summary").click();
+  await type(".full-name textarea", full);
+  await save();
+  if (label().textContent !== name || label().title !== full)
+    throw Error("Automatic label");
+  find(card + " .more").click();
+  await pause(150);
+  find(".name-fields button").click();
+  await pause(150);
+  if (find("#display-title").value !== full) throw Error("Show full title");
+  await type("#display-title", "海岸短篇");
+  await save();
+  find('[title="列表"]').click();
+  await pause(150);
+  for (const term of ["海岸短篇", "联袂推荐"]) {
+    await type(".find input", term);
+    if (label()?.textContent !== "海岸短篇" || label().title !== full)
+      throw Error("Shelf title search");
+  }
+  await type(".find input", "");
+  find(card + " .more").click();
+  await pause(150);
+  find(".name-fields button").click();
+  await pause(150);
+  if (find("#display-title").value !== "") throw Error("Reset field");
+  await save();
+  if (label().textContent !== name || label().title !== full)
+    throw Error("Reset automatic label");
+  find('[title="网格"]').click();
+  await pause(150);
+  find(card).click();
   await pause(600);
+  if (find(".reader-title button span")?.textContent !== name)
+    throw Error("Reader label");
   if (find(".immersed")) await clickEarly();
   async function clickEarly() {
     find(".running-head button").click();
@@ -154,7 +230,8 @@ async function run() {
   await pause(300);
   if (find("header").inert || !find(".immersed")) throw Error("Edge peek");
   hover(250);
-  await pause(550);
+  // Hidden WebViews can coalesce the hide timer and the test's own timeout.
+  for (let i = 0; i < 14 && !find("header").inert; i++) await pause(75);
   if (!find("header").inert) throw Error("Peek did not end");
   verify(edgeGeometry, "Edge peek moved page");
   await key("i", {});
@@ -306,7 +383,7 @@ async function run() {
   await click(".epub-image[title^='书中插图']");
   await click('dialog [title="打开图片链接"]');
   if (!arrived("最后一班船")) throw Error("Image link missing");
-  return "PASS · 23 geometry checks · typography · keyboard · 4 page effects · EPUB";
+  return "PASS · shelf titles · 23 geometry checks · typography · keyboard · 4 page effects · EPUB";
 }
 run()
   .then((message) => report(message))

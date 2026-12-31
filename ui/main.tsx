@@ -24,10 +24,10 @@ import {
   Folder,
   Check,
   Pause,
-  ChevronRight,
 } from "lucide-react";
 import { api, choose, win, Data, pct, statuses } from "./api";
 import Cover from "./Cover";
+import { bookTitle, suggestedTitle, shortAuthor } from "./bookTitle";
 import Reader from "./Reader";
 import "./style.css";
 const nav = [
@@ -183,20 +183,21 @@ function App() {
         : k.startsWith("c:")
           ? b.category === k.slice(2)
           : b.status === k);
+  const needle = q.trim().toLowerCase();
   const rows = books
     .filter(
       (b) =>
         match(b, key) &&
-        [b.title, b.tags, b.author, b.category]
-          .join(" ")
-          .toLowerCase()
-          .includes(q.toLowerCase()),
+        (!needle ||
+          [b.title, bookTitle(b), b.tags, b.author, b.category].some((field) =>
+            field.toLowerCase().includes(needle),
+          )),
     )
     .sort((a, b) =>
       key === "recent"
         ? b.recent - a.recent
         : sort === "title"
-          ? a.title.localeCompare(b.title, "zh")
+          ? bookTitle(a).localeCompare(bookTitle(b), "zh")
           : b[sort] - a[sort],
     );
   const title = nav.find((n) => n[0] === key)?.[1] || key.slice(2);
@@ -208,9 +209,6 @@ function App() {
             : [...picked, b.book_id],
         )
       : open(b);
-  const latest = books
-    .filter((b) => b.recent && b.status === "reading")
-    .sort((a, b) => b.recent - a.recent)[0];
   const reset = () => {
     mode(false);
     pick([]);
@@ -368,22 +366,6 @@ function App() {
                 <Stats books={books} read={read} />
               ) : (
                 <div className="shelf">
-                  {key === "all" && latest && !q && !multi && (
-                    <button className="resume" onClick={() => read(latest)}>
-                      <div className="w-16">
-                        <Cover b={latest} />
-                      </div>
-                      <div>
-                        <small>继续阅读</small>
-                        <h3>{latest.title}</h3>
-                        <div className="flex gap-3 items-center">
-                          <progress max="100" value={pct(latest)} />
-                          <small>{pct(latest)}%</small>
-                        </div>
-                      </div>
-                      <ChevronRight className="ml-auto" />
-                    </button>
-                  )}
                   <div className="row heading">
                     <h1>{title}</h1>
                     <small>{rows.length} 本</small>
@@ -435,6 +417,7 @@ function App() {
                     {rows.map((b) => (
                       <div
                         key={b.book_id}
+                        data-book-id={b.book_id}
                         className={
                           "book " + (picked.includes(b.book_id) ? "chosen" : "")
                         }
@@ -444,7 +427,7 @@ function App() {
                         }}
                         onClick={() => read(b)}
                       >
-                        <div className="jacket">
+                        <div className="jacket" title={b.title}>
                           <Cover b={b} />
                           {multi && (
                             <span className="tick">
@@ -453,11 +436,21 @@ function App() {
                           )}
                         </div>
                         <div className="caption">
-                          <b>{b.title}</b>
-                          <small>
-                            {b.author || "佚名"}
-                            {!list && b.pos > 0 ? " · " + pct(b) + "%" : ""}
-                          </small>
+                          <b title={b.title}>{bookTitle(b)}</b>
+                          <div className="byline">
+                            <small title={b.author}>
+                              {shortAuthor(b.author)}
+                            </small>
+                            {!list &&
+                              (b.pos > 0 || b.status === "finished") && (
+                                <small
+                                  className="read-percent"
+                                  title="阅读进度"
+                                >
+                                  {pct(b)}%
+                                </small>
+                              )}
+                          </div>
                         </div>
                         {list && (
                           <>
@@ -492,7 +485,9 @@ function App() {
                               key={i}
                               onClick={() => read({ ...b, pos: h.start })}
                             >
-                              {b.title}　
+                              <span className="truncate" title={b.title}>
+                                {bookTitle(b)}
+                              </span>
                               <small>
                                 {new Date(h.stamp).toLocaleString()}　·　
                                 {h.start} 字
@@ -673,8 +668,8 @@ function App() {
                     H(undefined);
                   }}
                 >
-                  <b>
-                    {b?.title}　{h.chapter_title}
+                  <b title={b?.title}>
+                    {b && bookTitle(b)}　{h.chapter_title}
                   </b>
                   <p>{h.content}</p>
                 </button>
@@ -685,7 +680,10 @@ function App() {
       )}
       {edit && (
         <div className="shade" onMouseDown={() => show(undefined)}>
-          <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
+          <div
+            className="modal book-info"
+            onMouseDown={(e) => e.stopPropagation()}
+          >
             <div className="row">
               <h3 className="grow">
                 {edit.book_id
@@ -697,25 +695,75 @@ function App() {
               </button>
             </div>
             {edit.book_id && (
-              <button
-                onClick={async () => {
-                  const [p] = await choose("image");
-                  if (p) show({ ...edit, cover_path: p });
-                }}
-              >
-                {edit.cover_path ? "封面已选择" : "更换封面…"}
-              </button>
+              <>
+                <div className="identity">
+                  <button
+                    className="edit-cover"
+                    title="更换封面"
+                    onClick={async () => {
+                      const [p] = await choose("image");
+                      if (p) show({ ...edit, cover_path: p });
+                    }}
+                  >
+                    <Cover
+                      b={books.find((b) => b.book_id === edit.book_id) ?? edit}
+                    />
+                    <span>{edit.cover_path ? "已选择" : "换封面"}</span>
+                  </button>
+                  <div className="name-fields">
+                    <div className="row">
+                      <label htmlFor="display-title">显示名</label>
+                      <span className="grow" />
+                      {edit.display_title ? (
+                        <button
+                          onClick={() => show({ ...edit, display_title: "" })}
+                        >
+                          恢复自动
+                        </button>
+                      ) : suggestedTitle(edit.title) !== edit.title ? (
+                        <button
+                          onClick={() =>
+                            show({ ...edit, display_title: edit.title })
+                          }
+                        >
+                          使用全名
+                        </button>
+                      ) : null}
+                    </div>
+                    <input
+                      id="display-title"
+                      value={edit.display_title ?? ""}
+                      placeholder={suggestedTitle(edit.title)}
+                      onChange={(e) =>
+                        show({ ...edit, display_title: e.target.value })
+                      }
+                    />
+                    <small>
+                      {edit.display_title?.trim()
+                        ? "自定义显示名，保留完整书名"
+                        : "自动显示，可输入自定义书名"}
+                    </small>
+                  </div>
+                </div>
+                <details className="full-name">
+                  <summary title={edit.title}>
+                    完整书名<span>{edit.title}</span>
+                  </summary>
+                  <textarea
+                    aria-label="完整书名"
+                    rows={3}
+                    value={edit.title}
+                    onChange={(e) => show({ ...edit, title: e.target.value })}
+                  />
+                </details>
+              </>
             )}
             {(edit.book_id
-              ? ["title", "author", "category", "tags"]
+              ? ["author", "category", "tags"]
               : ["category", "tags"]
-            ).map((k, i) => (
+            ).map((k) => (
               <label key={k}>
-                {
-                  (edit.book_id
-                    ? ["书名", "作者", "分类", "标签"]
-                    : ["分类", "标签"])[i]
-                }
+                {{ author: "作者", category: "分类", tags: "标签" }[k]}
                 <input
                   value={edit[k] ?? ""}
                   placeholder={k === "tags" ? "用逗号分隔" : ""}
@@ -791,20 +839,25 @@ function App() {
             )}
             <button
               className="primary"
+              disabled={!!edit.book_id && !edit.title.trim()}
               onClick={async () => {
+                const original = books.find((b) => b.book_id === edit.book_id);
                 const v = Object.fromEntries(
-                  Object.entries(edit).filter(([k]) =>
-                    [
-                      "title",
-                      "author",
-                      "category",
-                      "tags",
-                      "status",
-                      "favorite",
-                      "rating",
-                      "cover_path",
-                      "guarded",
-                    ].includes(k),
+                  Object.entries(edit).filter(
+                    ([k, value]) =>
+                      value !== original?.[k] &&
+                      [
+                        "title",
+                        "display_title",
+                        "author",
+                        "category",
+                        "tags",
+                        "status",
+                        "favorite",
+                        "rating",
+                        "cover_path",
+                        "guarded",
+                      ].includes(k),
                   ),
                 );
                 for (const id of edit.book_id ? [edit.book_id] : picked)

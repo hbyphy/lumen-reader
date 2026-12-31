@@ -143,13 +143,25 @@ impl Library {
         Ok(out)
     }
     fn books(&self, a: &Value) -> Result<Value> {
-        let mut q=self.db.prepare("SELECT id,title,author,format,category,tags,favorite,rating,status,length,guarded,created,coalesce(p.pos,0),coalesce(p.stamp,0),length(cover)>0,coalesce(finished,0) FROM books LEFT JOIN progress p ON p.book=id AND p.actor='human' WHERE (?1=0 OR id=?1) ORDER BY id DESC")?;
+        let mut q=self.db.prepare("SELECT id,title,author,format,category,tags,favorite,rating,status,length,guarded,created,coalesce(p.pos,0),coalesce(p.stamp,0),length(cover)>0,coalesce(finished,0),label.value
+            FROM books LEFT JOIN progress p ON p.book=id AND p.actor='human'
+            LEFT JOIN settings label ON label.key='display_title:'||books.id WHERE (?1=0 OR id=?1) ORDER BY id DESC")?;
         let mut list = vec![];
         let mut rows = q.query([num(a, "book_id", 0)])?;
         while let Some(r) = rows.next()? {
             let n = |i: usize| r.get::<_, i64>(i);
             let t = |i: usize| r.get::<_, String>(i);
-            list.push(json!({"book_id":n(0)?,"title":t(1)?,"author":t(2)?,"format":t(3)?,"category":t(4)?,"tags":t(5)?,"favorite":n(6)?!=0,"rating":n(7)?,"status":t(8)?,"length":n(9)?,"guarded":n(10)?!=0,"created":n(11)?,"pos":n(12)?,"recent":n(13)?,"has_cover":n(14)?!=0,"finished":n(15)?}))
+            let display_title = r
+                .get::<_, Option<String>>(16)?
+                .and_then(|v| serde_json::from_str::<String>(&v).ok())
+                .unwrap_or_default();
+            list.push(json!({
+                "book_id":n(0)?, "title":t(1)?, "display_title":display_title,
+                "author":t(2)?, "format":t(3)?, "category":t(4)?, "tags":t(5)?,
+                "favorite":n(6)?!=0, "rating":n(7)?, "status":t(8)?, "length":n(9)?,
+                "guarded":n(10)?!=0, "created":n(11)?, "pos":n(12)?, "recent":n(13)?,
+                "has_cover":n(14)?!=0, "finished":n(15)?
+            }));
         }
         if let Some(f) = a["favorite"].as_bool() {
             list.retain(|v| v["favorite"] == f)
@@ -199,6 +211,17 @@ impl Library {
                 }
                 self.db
                     .execute(&format!("UPDATE books SET {k}=? WHERE id=?"), params![v, b])?;
+            }
+        }
+        // Keep an optional shelf label separate from the bibliographic title.
+        // The setting travels with library backups, including on older schemas.
+        if let Some(v) = a.get("display_title") {
+            let label = v.as_str().context("需要字符串")?.trim();
+            let key = format!("display_title:{b}");
+            if label.is_empty() {
+                self.db.execute("DELETE FROM settings WHERE key=?", [key])?;
+            } else {
+                self.put(&key, &json!(label))?;
             }
         }
         if let Some(v) = a.get("cover_path") {
@@ -351,6 +374,10 @@ impl Library {
                     "E_PERMISSION: 删除需在 GUI 确认或设置 LUMEN_APPROVE_DELETE 为图书编号"
                 );
                 db.execute("DELETE FROM books WHERE id=?", [b])?;
+                db.execute(
+                    "DELETE FROM settings WHERE key=?",
+                    [format!("display_title:{b}")],
+                )?;
                 for k in ["current", "selection", "jump"] {
                     if num(&self.val(k), "book_id", 0) == b {
                         db.execute("DELETE FROM settings WHERE key=?", [k])?;

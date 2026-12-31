@@ -1,3 +1,4 @@
+import { bookTitle } from "./bookTitle";
 import { pageTurn, Turn } from "./pageTurn";
 import { richLine, Detail, EpubDetail, Part } from "./Epub";
 import { flushSync } from "react-dom";
@@ -890,7 +891,7 @@ export default function Reader({
           data-tauri-drag-region=""
         >
           <button title="显示工具栏 · I" onClick={focusMode}>
-            {ch?.title || book.title}
+            {ch?.title || bookTitle(book)}
           </button>
         </div>
         <header inert={quiet} data-tauri-drag-region="">
@@ -910,7 +911,7 @@ export default function Reader({
                 if (!left || !search) toggleRail("left");
               }}
             >
-              <span>{book.title}</span>
+              <span>{bookTitle(book)}</span>
               {ch && (
                 <>
                   <i>·</i>

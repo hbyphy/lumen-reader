@@ -1,10 +1,9 @@
 @import "tailwindcss";
 :root {
-  font:
-    14px -apple-system,
-    BlinkMacSystemFont,
-    "PingFang SC",
+  --ui-font:
+    "LXGW WenKai", "霞鹜文楷", "Kaiti SC", "PingFang SC", -apple-system,
     sans-serif;
+  font: 14px var(--ui-font);
   --paper: #fdfcf9;
   --side: #f1f1ed;
   --line: #24292415;
@@ -40,8 +39,7 @@ header,
 .seg,
 .nav,
 h2,
-.app,
-.resume {
+.app {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -105,7 +103,7 @@ button.active,
   flex-shrink: 0;
 }
 h2 {
-  font: 600 25px Georgia;
+  font: 500 26px var(--ui-font);
   letter-spacing: -0.6px;
   color: var(--main);
   padding: 10px 11px 25px;
@@ -122,7 +120,7 @@ h5 {
   gap: 11px;
   padding: 9px 12px;
   margin-bottom: 3px;
-  font-size: 14px;
+  font-size: 15px;
   overflow-wrap: anywhere;
   text-align: left;
 }
@@ -190,7 +188,7 @@ textarea,
   max-width: 1540px;
   margin: auto;
 }
-.resume {
+.stats-current {
   background: var(--tint);
   border-radius: 15px;
   width: 100%;
@@ -200,21 +198,9 @@ textarea,
   color: var(--main);
   margin-bottom: 28px;
 }
-.resume h3 {
-  margin: 6px 0 10px;
-  color: var(--ink);
-}
-.resume small {
-  color: var(--main);
-}
-progress {
-  accent-color: var(--main);
-  height: 6px;
-  width: 160px;
-}
 h1 {
-  font-weight: 650;
-  font-size: 26px;
+  font-weight: 500;
+  font-size: 28px;
   letter-spacing: -0.5px;
 }
 h3 {
@@ -257,7 +243,7 @@ h3 {
     0 5px 9px -4px #21120844,
     0 1px 2px #21120822;
   container-type: inline-size;
-  font-family: "Songti SC", serif;
+  font-family: var(--ui-font);
 }
 .cover > svg,
 .cover > img {
@@ -276,45 +262,89 @@ h3 {
     inset 6px 0 #fff2,
     inset 7px 0 #0001;
 }
-.cover strong,
-.cover small {
+.cover-copy {
   position: absolute;
-  top: 13%;
-  left: 10%;
-  width: 80%;
+  top: 12%;
+  left: 9%;
+  width: 82%;
   text-align: center;
-  overflow-wrap: anywhere;
   line-height: 1.28;
-  max-height: 21%;
+}
+.cover-copy strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
   overflow: hidden;
 }
-.cover small {
+.cover-copy small {
+  display: block;
+  margin-top: 5cqw;
   color: inherit;
-  top: 34%;
   font-size: 7cqw;
-  letter-spacing: 0.15em;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.gridbooks .book {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  row-gap: 12px;
+}
+.gridbooks .caption,
+.gridbooks .more {
+  grid-area: 2 / 1;
+}
+.gridbooks .more {
+  justify-self: end;
+  align-self: start;
+  margin: -2px -4px 0 0;
+  z-index: 1;
 }
 .caption {
-  margin: 14px 0 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  padding-right: 23px;
 }
-.caption b,
-.caption small {
+.caption b {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.38;
+}
+.gridbooks .caption b {
+  padding-right: 22px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.byline {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.byline small {
+  font-size: 13px;
+  line-height: 1.35;
+}
+.byline .read-percent {
+  color: var(--main);
+  flex: none;
+  font-size: 12px;
+  margin-left: auto;
+}
+.rows .caption b,
+.byline small {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.caption b {
-  font-weight: 550;
-}
 .more {
-  position: absolute;
-  bottom: 13px;
-  right: -5px;
   padding: 4px;
   color: var(--muted);
 }
@@ -327,6 +357,7 @@ h3 {
 }
 .rows .jacket {
   width: 44px;
+  flex: none;
 }
 .rows .caption {
   margin: 0;
@@ -334,9 +365,6 @@ h3 {
 }
 .rows .book > small {
   width: 15%;
-}
-.rows .more {
-  position: static;
 }
 .chosen .cover {
   outline: 3px solid var(--main);
@@ -392,6 +420,110 @@ h3 {
 .modal select {
   flex: 1;
 }
+.book-info {
+  width: min(420px, 94vw);
+  gap: 12px;
+  font-size: 14px;
+}
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.edit-cover {
+  width: 71px;
+  padding: 0;
+  overflow: hidden;
+  position: relative;
+}
+.edit-cover span {
+  position: absolute;
+  bottom: 0;
+  background: #191e20a8;
+  color: white;
+  font-size: 12px;
+  padding: 3px;
+  width: 100%;
+}
+.name-fields {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.name-fields .row {
+  min-height: 23px;
+}
+.name-fields button {
+  color: var(--main);
+  padding: 3px 6px;
+}
+.name-fields input:not([type="range"]) {
+  font-size: 16px;
+  font-weight: 500;
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.name-fields input::placeholder {
+  color: var(--ink);
+  opacity: 1;
+}
+.name-fields input:focus::placeholder {
+  opacity: 0.45;
+}
+.book-info :is(input, textarea):focus {
+  outline: 1px solid var(--main);
+}
+.full-name {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 12px;
+}
+.full-name summary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.full-name summary::-webkit-details-marker {
+  display: none;
+}
+.full-name summary::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(-45deg);
+  flex: none;
+  margin-left: 2px;
+}
+.full-name[open] summary::before {
+  transform: rotate(45deg);
+}
+.full-name summary span {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.full-name[open] summary span {
+  display: none;
+}
+.full-name textarea {
+  margin-top: 8px;
+  width: 100%;
+  line-height: 1.5;
+  resize: vertical;
+}
+.book-info select {
+  min-height: 30px;
+  font-family: var(--ui-font);
+}
+.book-info > label {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+}
 .toast {
   position: fixed;
   bottom: 35px;
@@ -402,20 +534,6 @@ h3 {
   color: white;
   padding: 12px 22px;
   z-index: 20;
-}
-progress {
-  -webkit-appearance: none;
-  height: 4px;
-  border: none;
-  overflow: hidden;
-  border-radius: 10px;
-}
-progress::-webkit-progress-bar {
-  background: #33746825;
-}
-progress::-webkit-progress-value {
-  background: #337468;
-  border-radius: 8px;
 }
 .reader header {
   padding: 0 18px 0 85px;
@@ -1024,7 +1142,7 @@ h3 .epub-subheading {
 }
 
 .reader header .type-trigger {
-  font-family: Georgia, serif;
+  font-family: var(--ui-font);
   font-size: 19px;
   line-height: 20px;
   letter-spacing: -0.8px;

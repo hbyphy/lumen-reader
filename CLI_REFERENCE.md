@@ -49,7 +49,7 @@
 
 修改元数据 · write
 
-**book_id**（必填）图书编号 · **title**标题，目录空值合并 · **author**作者 · **category**分类 · **tags**逗号分隔标签 · **favorite**收藏 · **rating**星级 · **status**阅读状态 · **cover_path**封面路径 · **agent**独立Agent标识
+**book_id**（必填）图书编号 · **title**标题，目录空值合并 · **display_title**书库显示名，留空恢复自动显示，保留完整书名 · **author**作者 · **category**分类 · **tags**逗号分隔标签 · **favorite**收藏 · **rating**星级 · **status**阅读状态 · **cover_path**封面路径 · **agent**独立Agent标识
 
     lumen books update --book-id 1 --rating 4 --json
 

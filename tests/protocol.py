@@ -184,11 +184,28 @@ os.environ.pop("LUMEN_APPROVE_DELETE", None)
 reject(args)
 assert cli("shelves", "save", "--name", "小说", "--status", "unread")["ok"]
 assert cli("shelves", "list")["items"][0]["status"] == "unread"
+original = cli("books", "info", "--book-id", str(id))
+assert original["display_title"] == ""
+
+
+def set_label(name):
+    return cli("books", "update", "--book-id", str(id), "--display-title", name)
+
+
+named = set_label("  夜航  ")
+assert named == {**original, "display_title": "夜航"}
+assert cli("books", "info", "--book-id", str(id)) == named
 assert cli("backup", "--path", root / "snapshot.sqlite")["ok"]
 os.environ["LUMEN_APPROVE_DELETE"] = str(id)
 assert json.loads(sp.check_output(args))["ok"]
 assert cli("books", "list")["total"] == 7
+with sqlite3.connect(root / "library.sqlite") as db:
+    assert not db.execute(
+        "SELECT 1 FROM settings WHERE key=?", (f"display_title:{id}",)
+    ).fetchone()
 os.environ["LUMEN_APPROVE_RESTORE"] = str(root / "snapshot.sqlite")
 assert cli("restore", "--path", root / "snapshot.sqlite", "--confirm")["ok"]
 assert cli("books", "list")["total"] == 8
+assert cli("books", "info", "--book-id", str(id)) == named
+assert set_label("") == original
 print("PASS", len(tools), "available tools, 9 books, CLI and MCP")

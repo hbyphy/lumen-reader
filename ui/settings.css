@@ -136,7 +136,7 @@
   width: 33px;
   border-radius: 50%;
   border: 1px solid #8884;
-  font-family: "Songti SC", serif;
+  font-family: var(--ui-font);
   font-size: 15px;
 }
 .settings-palette button[aria-pressed="true"] {

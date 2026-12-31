@@ -73,6 +73,7 @@ path /tmp/book.txt 本地路径
 cover_path /tmp/cover.jpg 封面路径
 cursor 20-100 上页游标
 title 序章 标题，目录空值合并
+display_title 潮汐 书库显示名，留空恢复自动显示，保留完整书名
 author 林泊舟 作者
 category 小说 分类
 tags 海岛,文学 逗号分隔标签
@@ -140,7 +141,7 @@ def listing(t):
 
 
 book = shape(
-    "book_id title:s author:s format:s category:s tags:s favorite:b rating status:s length guarded:b created pos recent has_cover:b finished"
+    "book_id title:s display_title:s author:s format:s category:s tags:s favorite:b rating status:s length guarded:b created pos recent has_cover:b finished"
 )
 chapter = shape("chapter title:s start end")
 hit = shape("book_id chapter chapter_title:s start end context_start content:s")
@@ -222,7 +223,7 @@ add(
     "修改元数据",
     book,
     "book_id",
-    "title author category tags favorite rating status cover_path",
+    "title display_title author category tags favorite rating status cover_path",
     "write",
 )
 add("list_chapters", "chapters list", "查询目录", listing(chapter), "book_id", page)

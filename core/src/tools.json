@@ -121,6 +121,9 @@
               "title": {
                 "type": "string"
               },
+              "display_title": {
+                "type": "string"
+              },
               "author": {
                 "type": "string"
               },
@@ -168,6 +171,7 @@
             "required": [
               "book_id",
               "title",
+              "display_title",
               "author",
               "format",
               "category",
@@ -240,6 +244,9 @@
         "title": {
           "type": "string"
         },
+        "display_title": {
+          "type": "string"
+        },
         "author": {
           "type": "string"
         },
@@ -287,6 +294,7 @@
       "required": [
         "book_id",
         "title",
+        "display_title",
         "author",
         "format",
         "category",
@@ -504,6 +512,13 @@
             "序章"
           ]
         },
+        "display_title": {
+          "type": "string",
+          "description": "书库显示名，留空恢复自动显示，保留完整书名",
+          "examples": [
+            "潮汐"
+          ]
+        },
         "author": {
           "type": "string",
           "description": "作者",
@@ -583,6 +598,9 @@
         "title": {
           "type": "string"
         },
+        "display_title": {
+          "type": "string"
+        },
         "author": {
           "type": "string"
         },
@@ -630,6 +648,7 @@
       "required": [
         "book_id",
         "title",
+        "display_title",
         "author",
         "format",
         "category",
@@ -1022,6 +1041,9 @@
             "title": {
               "type": "string"
             },
+            "display_title": {
+              "type": "string"
+            },
             "author": {
               "type": "string"
             },
@@ -1069,6 +1091,7 @@
           "required": [
             "book_id",
             "title",
+            "display_title",
             "author",
             "format",
             "category",
@@ -1375,6 +1398,9 @@
             "title": {
               "type": "string"
             },
+            "display_title": {
+              "type": "string"
+            },
             "author": {
               "type": "string"
             },
@@ -1422,6 +1448,7 @@
           "required": [
             "book_id",
             "title",
+            "display_title",
             "author",
             "format",
             "category",
@@ -2037,6 +2064,9 @@
             "title": {
               "type": "string"
             },
+            "display_title": {
+              "type": "string"
+            },
             "author": {
               "type": "string"
             },
@@ -2084,6 +2114,7 @@
           "required": [
             "book_id",
             "title",
+            "display_title",
             "author",
             "format",
             "category",

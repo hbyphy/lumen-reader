@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, Data } from "./api";
+import { bookTitle, shortAuthor } from "./bookTitle";
 const palettes = [
   ["#24394b", "#f8dfae", "#cc8865", "#162735"],
   ["#c8d6c1", "#263c35", "#698b79", "#375849"],
@@ -17,6 +18,7 @@ export default function Cover({ b }: { b: Data }) {
       api("get_cover", { book_id: b.book_id }).then((v) => set(v.cover));
     else set("");
   }, [b]);
+  const title = bookTitle(b);
   const i = (b.book_id - 1) % 8,
     [bg, ink, mid, deep] = palettes[i];
   return (
@@ -92,10 +94,21 @@ export default function Cover({ b }: { b: Data }) {
               </>
             )}
           </svg>
-          <strong style={{ fontSize: b.title.length > 8 ? "11cqw" : "13cqw" }}>
-            {b.title}
-          </strong>
-          <small>{b.author}</small>
+          <div className="cover-copy">
+            <strong
+              style={{
+                fontSize:
+                  title.length <= 6
+                    ? "12cqw"
+                    : title.length <= 12
+                      ? "10.5cqw"
+                      : "9cqw",
+              }}
+            >
+              {title}
+            </strong>
+            {b.author && <small>{shortAuthor(b.author)}</small>}
+          </div>
         </>
       )}
     </div>

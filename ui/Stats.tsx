@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Award, ChevronLeft, ChevronRight } from "lucide-react";
 import { Data, api, pct } from "./api";
 import Cover from "./Cover";
+import { bookTitle } from "./bookTitle";
 const dateKey = (d: Date) =>
   [
     d.getFullYear(),
@@ -199,8 +200,11 @@ export default function Stats({
         <Curve days={stats.days} field="total_seconds" label="累计阅读时长" />
       </div>
       {current && (
-        <button className="resume" onClick={() => read(current)}>
-          正在阅读　<b>{current.title}</b>
+        <button className="stats-current" onClick={() => read(current)}>
+          <span className="shrink-0">正在阅读</span>
+          <b className="truncate" title={current.title}>
+            {bookTitle(current)}
+          </b>
           <span className="ml-auto">{pct(current)}%</span>
           <ChevronRight />
         </button>
@@ -220,7 +224,12 @@ export default function Stats({
         {books
           .filter((b) => stats.finished.includes(b.book_id))
           .map((b) => (
-            <button className="block" key={b.book_id} onClick={() => read(b)}>
+            <button
+              className="block"
+              title={b.title}
+              key={b.book_id}
+              onClick={() => read(b)}
+            >
               <Cover b={b} />
             </button>
           ))}
