@@ -8,6 +8,11 @@ export default defineConfig(({ command, mode }) => ({
     command === "serve" &&
       mode === "reader-test" && {
         name: "reader-test",
+        configureServer(server) {
+          server.ws.on("test:result", ({ text }) =>
+            console.log("Reader UI", text),
+          );
+        },
         transformIndexHtml: () => [
           {
             tag: "script",

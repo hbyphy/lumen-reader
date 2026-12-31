@@ -1,6 +1,6 @@
 [package]
 name="lumen-core"
-version="0.1.0"
+version="0.2.0"
 edition="2024"
 [dependencies]
 anyhow="1"
@@ -21,3 +21,6 @@ percent-encoding="2"
 pulldown-cmark="0.13"
 tempfile="3"
 encoding_rs_io="0.1"
+ego-tree = "0.10"
+url = "2"
+imagesize = "0.14"

@@ -796,3 +796,267 @@ progress::-webkit-progress-value {
 .reader[data-occluded] .rail {
   transition: none !important;
 }
+/* Moving sheets are clipped to the text pane and cannot intercept a click. */
+.reading-surface {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.turn-layer,
+.paper-back,
+.paper-crease {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+}
+.turn-layer {
+  z-index: 1;
+  contain: strict;
+}
+.paper-back {
+  inset: 0;
+  transform-origin: 0 0;
+}
+.paper-crease {
+  top: -25%;
+  height: 150%;
+  width: 154px;
+  left: -77px;
+  background: linear-gradient(
+    to right,
+    transparent,
+    #23180110 14%,
+    #fff8e940 31%,
+    #674f281f 44%,
+    #1f160d40 49.5%,
+    #fff7e1a0 50%,
+    #140d052e 51%,
+    #10090014 68%,
+    transparent
+  );
+}
+.turn-tip {
+  font-size: 12px;
+  margin-top: -9px;
+  color: var(--muted);
+}
+.popover {
+  max-height: calc(100vh - 62px);
+}
+.popover .turn-style select {
+  background: var(--tint);
+  color: var(--main);
+}
+.reader article .epub-anchor {
+  color: color-mix(in srgb, currentColor 32%, #369988);
+  text-underline-offset: 0.22em;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  cursor: pointer;
+  border-radius: 3px;
+}
+.epub-anchor:hover {
+  background: #6da89621;
+}
+.epub-strong,
+.epub-subheading {
+  font-weight: 700;
+}
+.epub-em {
+  font-style: italic;
+}
+.epub-code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.9em;
+}
+.epub-subheading {
+  font-size: 1.12em;
+}
+h3 .epub-subheading {
+  font-size: inherit;
+}
+.epub-strike {
+  text-decoration: line-through;
+}
+.epub-underline {
+  text-decoration: underline;
+}
+.epub-note,
+.epub-sup,
+.epub-sub {
+  font-size: 0.72em;
+  line-height: 0;
+  vertical-align: super;
+}
+.epub-sub {
+  vertical-align: sub;
+}
+.epub-caption {
+  opacity: 0.74;
+  font-size: 0.82em;
+}
+.reader p:has(.epub-caption) {
+  text-align: center;
+  text-indent: 0;
+}
+.epub-quote {
+  font-style: italic;
+  opacity: 0.9;
+}
+.reader .epub-image {
+  position: relative;
+  display: block;
+  padding: 0;
+  margin: 0.35em auto;
+  background: #9985680a;
+  break-inside: avoid;
+  -webkit-column-break-inside: avoid;
+  text-indent: 0;
+  border-radius: 2px;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.reader .epub-image.inline-picture {
+  display: inline-block;
+  vertical-align: middle;
+  margin: 0 0.1em;
+}
+.epub-image img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.epub-marker {
+  font-size: 0;
+  letter-spacing: 0;
+  line-height: 0;
+  display: inline-block;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+.reader p.epub-plate {
+  line-height: 0;
+  text-indent: 0;
+  break-inside: avoid;
+}
+.reader article.pad-spread::after {
+  display: block;
+  content: "\00a0";
+  break-before: column;
+  -webkit-column-break-before: always;
+}
+.epub-missing::before {
+  content: attr(data-label);
+  font-size: 0.8em;
+  opacity: 0.6;
+}
+.epub-detail {
+  margin: auto;
+  background: var(--panel);
+  color: var(--ink);
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  box-shadow: 0 10px 60px #0002;
+}
+.epub-detail::backdrop {
+  background: #15150f38;
+}
+.epub-detail section {
+  padding: 22px;
+  max-width: min(78vw, 440px);
+  min-width: 320px;
+}
+.epub-detail p {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  margin: 12px 0 20px;
+  max-height: 55vh;
+  overflow: auto;
+  line-height: 1.8;
+  user-select: text;
+}
+.epub-detail.lightbox {
+  color: white;
+  background: transparent;
+  box-shadow: none;
+  width: 100vw;
+  height: 100vh;
+  max-width: 100vw;
+  max-height: 100vh;
+}
+.epub-detail.lightbox::backdrop {
+  background: #111213ed;
+}
+.epub-zoom {
+  height: calc(100vh - 66px);
+  overflow: auto;
+  display: flex;
+  padding: 24px 32px 0;
+}
+.epub-zoom img {
+  margin: auto;
+  max-height: 100%;
+  object-fit: contain;
+  cursor: zoom-in;
+}
+.epub-zoom.zoomed img {
+  width: 160%;
+  max-height: none;
+  max-width: none;
+  flex-shrink: 0;
+  cursor: zoom-out;
+}
+.lightbox .row {
+  width: fit-content;
+  margin: 12px auto;
+  max-width: 90vw;
+  background: #0007;
+  border-radius: 16px;
+  padding: 3px 8px 3px 20px;
+}
+.lightbox .row span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+.lightbox button:hover {
+  background: #fff2;
+}
+.return-link {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 65px;
+  z-index: 4;
+  padding: 8px 15px;
+  border-radius: 20px;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: 0 3px 14px #0001;
+}
+.return-link:hover {
+  background: var(--side);
+}
+.link-arrival {
+  animation: arrival 1.75s ease-out;
+}
+@keyframes arrival {
+  from {
+    background-color: #80af8b42;
+  }
+  to {
+    background-color: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .link-arrival {
+    animation: none;
+  }
+}

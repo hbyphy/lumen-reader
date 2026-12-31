@@ -21,6 +21,14 @@
 
     {"name": "get_book", "arguments": {"book_id": 1}}
 
+## get_illustration
+
+获取可见 EPUB 插图的 data URL，编号来自 include_layout · read
+
+**book_id**（必填）图书编号 · **id**（必填）标注或插图编号 · **agent**独立Agent标识
+
+    {"name": "get_illustration", "arguments": {"book_id": 1, "id": 1}}
+
 ## get_cover
 
 读取封面 · read
@@ -65,7 +73,7 @@
 
 按章节读取 · read
 
-**book_id**（必填）图书编号 · **chapter**（必填）章节序号 · **end_chapter**最后一章 · **start**全书起点（含） · **end**全书终点（不含） · **start_paragraph**章内首段（含章标题） · **end_paragraph**章内末段 · **sentence**首段内句序 · **max_characters**字符上限，默认4000 · **max_tokens**估算预算，每字符按一个token · **cursor**上页游标 · **include_metadata**附带元数据 · **include_notes**附带笔记 · **agent**独立Agent标识
+**book_id**（必填）图书编号 · **chapter**（必填）章节序号 · **end_chapter**最后一章 · **start**全书起点（含） · **end**全书终点（不含） · **start_paragraph**章内首段（含章标题） · **end_paragraph**章内末段 · **sentence**首段内句序 · **max_characters**字符上限，默认4000 · **max_tokens**估算预算，每字符按一个token · **cursor**上页游标 · **include_metadata**附带元数据 · **include_notes**附带笔记 · **include_layout**返回 EPUB 插图编号、链接和排版范围，默认关闭 · **agent**独立Agent标识
 
     {"name": "read_chapter", "arguments": {"book_id": 1, "chapter": 1}}
 
@@ -73,7 +81,7 @@
 
 按字符、段落或句子读取 · read
 
-**book_id**（必填）图书编号 · **start**全书起点（含） · **end**全书终点（不含） · **start_paragraph**章内首段（含章标题） · **end_paragraph**章内末段 · **sentence**首段内句序 · **max_characters**字符上限，默认4000 · **max_tokens**估算预算，每字符按一个token · **cursor**上页游标 · **include_metadata**附带元数据 · **include_notes**附带笔记 · **agent**独立Agent标识
+**book_id**（必填）图书编号 · **start**全书起点（含） · **end**全书终点（不含） · **start_paragraph**章内首段（含章标题） · **end_paragraph**章内末段 · **sentence**首段内句序 · **max_characters**字符上限，默认4000 · **max_tokens**估算预算，每字符按一个token · **cursor**上页游标 · **include_metadata**附带元数据 · **include_notes**附带笔记 · **include_layout**返回 EPUB 插图编号、链接和排版范围，默认关闭 · **agent**独立Agent标识
 
     {"name": "read_range", "arguments": {"book_id": 1}}
 
@@ -145,7 +153,7 @@
 
 修改排版 · write
 
-**immersive**隐藏阅读工具栏 · **pin_toc**固定目录 · **pin_notes**固定批注 · **mode**翻页方式 · **font**字体家族名 · **size**字号 · **line**行高倍数 · **spacing**字距 · **paragraph**段间距 · **width**栏宽 · **margin**页边距 · **indent**首行缩进 · **theme**主题 · **color**文字或标注色 · **background**背景或空串 · **agent**独立Agent标识
+**immersive**隐藏阅读工具栏 · **pin_toc**固定目录 · **pin_notes**固定批注 · **mode**阅读方式 · **turn**分页动效，卷页、滑动、渐隐或无动画 · **font**字体家族名 · **size**字号 · **line**行高倍数 · **spacing**字距 · **paragraph**段间距 · **width**栏宽 · **margin**页边距 · **indent**首行缩进 · **theme**主题 · **color**文字或标注色 · **background**背景或空串 · **agent**独立Agent标识
 
     {"name": "set_reader_preferences", "arguments": {"size": 21}}
 
@@ -233,7 +241,7 @@
 
 修改自己的笔记 · write
 
-**book_id**（必填）图书编号 · **id**（必填）标注编号 · **text**（必填）批注或Markdown正文 · **agent**独立Agent标识
+**book_id**（必填）图书编号 · **id**（必填）标注或插图编号 · **text**（必填）批注或Markdown正文 · **agent**独立Agent标识
 
     {"name": "update_note", "arguments": {"book_id": 1, "id": 1, "text": "叙事视角"}}
 
@@ -241,7 +249,7 @@
 
 确认删除自己的标注 · admin
 
-**book_id**（必填）图书编号 · **id**（必填）标注编号 · **confirm**（必填）确认本次删除或恢复 · **agent**独立Agent标识
+**book_id**（必填）图书编号 · **id**（必填）标注或插图编号 · **confirm**（必填）确认本次删除或恢复 · **agent**独立Agent标识
 
     {"name": "delete_mark", "arguments": {"book_id": 1, "id": 1, "confirm": true}}
 

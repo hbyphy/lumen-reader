@@ -3,6 +3,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 mod import;
+pub use import::epub::web_url;
 mod knowledge;
 pub mod protocol;
 mod query;
@@ -48,6 +49,9 @@ impl Library {
         db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF;")?;
         if db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 0 {
             db.execute_batch(include_str!("schema.sql"))?
+        }
+        if !db.table_exists(None, "epub_parts")? {
+            db.execute_batch(include_str!("import/layout.sql"))?;
         }
         Ok(Self {
             db,
@@ -245,6 +249,9 @@ impl Library {
             self.put("rev", &json!(now()))?;
             return Ok(res);
         }
+        if matches!(op, "read_range" | "read_chapter") && a["include_layout"] == true {
+            import::epub::prepare(&self.db, num(a, "book_id", 0))?;
+        }
         let tx = if op.starts_with("get_")
             || op.starts_with("list_")
             || op.starts_with("read_")
@@ -368,6 +375,7 @@ impl Library {
                 ensure!(b > 0, "缺少 book_id");
                 Ok(v["items"][0].clone())
             }
+            "get_illustration" => import::epub::illustration(db, b, id, max),
             "get_cover" => Ok(
                 json!({"cover":db.query_row("SELECT cover FROM books WHERE id=?",[b],|r|r.get::<_,String>(0))?}),
             ),
@@ -494,6 +502,9 @@ impl Library {
             .unwrap_or(origin);
         let (_, last) = self.paragraphs(b, final_origin, end, &mut x, &json!({}))?;
         let mut v = json!({"start_paragraph":p,"end_paragraph":last});
+        if a["include_layout"] == true {
+            v["layout"] = import::epub::layout(&self.db, b, x, end, max)?;
+        }
         if a["include_metadata"] == true {
             v["metadata"] = self.execute("get_book", &json!({"book_id":b}))?
         }

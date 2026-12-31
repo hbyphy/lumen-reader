@@ -1,3 +1,4 @@
+pub(super) mod epub;
 use super::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use regex::Regex;
@@ -17,8 +18,10 @@ pub fn image(data: &[u8]) -> Result<String> {
         "jpeg"
     } else if data.starts_with(b"RIFF") && data.get(8..12) == Some(b"WEBP") {
         "webp"
+    } else if data.starts_with(b"GIF87a") || data.starts_with(b"GIF89a") {
+        "gif"
     } else {
-        bail!("仅支持 PNG、JPEG 或 WebP 封面")
+        bail!("仅支持 PNG、JPEG、WebP 或 GIF 图片")
     };
     Ok(format!("data:image/{typ};base64,{}", STANDARD.encode(data)))
 }
@@ -149,151 +152,6 @@ impl Index<'_> {
         }
         Ok(())
     }
-    fn epub(&mut self, file: File) -> Result<()> {
-        let mut zip = zip::ZipArchive::new(file)?;
-        let mut used = 0u64;
-        let mut get = |p: &str| -> Result<Vec<u8>> {
-            let f = zip.by_name(p)?;
-            ensure!(f.size() <= 32 * 1024 * 1024, "EPUB 章节过大");
-            let mut data = vec![];
-            f.take(32 * 1024 * 1024 + 1).read_to_end(&mut data)?;
-            used += data.len() as u64;
-            ensure!(used < 512 * 1024 * 1024, "EPUB 解压超限");
-            Ok(data)
-        };
-        let xml = String::from_utf8(get("META-INF/container.xml")?)?;
-        let opf = roxmltree::Document::parse(&xml)?
-            .descendants()
-            .find_map(|n| n.attribute("full-path"))
-            .context("找不到 EPUB 清单")?
-            .to_string();
-        let xml = String::from_utf8(get(&opf)?)?;
-        let doc = roxmltree::Document::parse(&xml)?;
-        for (tag, key) in [("title", "title"), ("creator", "author")] {
-            if let Some(v) = doc
-                .descendants()
-                .find(|n| n.has_tag_name(tag))
-                .and_then(|n| n.text())
-            {
-                self.metadata(key, v.trim())?
-            }
-        }
-        let base = Path::new(&opf).parent().unwrap_or(Path::new(""));
-        let href = |p: &str| {
-            let u = percent_encoding::percent_decode_str(p.split('#').next().unwrap())
-                .decode_utf8_lossy();
-            let mut parts = base.to_owned();
-            for c in Path::new(u.trim_start_matches('/')).components() {
-                match c {
-                    std::path::Component::Normal(x) => parts.push(x),
-                    std::path::Component::ParentDir => {
-                        parts.pop();
-                    }
-                    _ => {}
-                }
-            }
-            parts.to_string_lossy().to_string()
-        };
-        let cover = doc
-            .descendants()
-            .find(|n| n.attribute("name") == Some("cover"))
-            .and_then(|n| n.attribute("content"))
-            .unwrap_or("cover");
-        let mut items = std::collections::HashMap::new();
-        for n in doc.descendants().filter(|n| n.has_tag_name("item")) {
-            if let (Some(id), Some(src)) = (n.attribute("id"), n.attribute("href")) {
-                let path = href(src);
-                if (id == cover
-                    || n.attribute("properties")
-                        .unwrap_or("")
-                        .contains("cover-image"))
-                    && let Ok(img) = get(&path).and_then(|v| image(&v))
-                {
-                    self.metadata("cover", &img)?
-                }
-                items.insert(id, path);
-            }
-        }
-        for (idx, id) in doc
-            .descendants()
-            .filter_map(|n| n.attribute("idref"))
-            .enumerate()
-        {
-            let Some(path) = items.get(id) else { continue };
-            let html = scraper::Html::parse_document(&String::from_utf8(get(path)?)?);
-            let mut body = String::new();
-            let mut heading = String::new();
-            if let Some(el) = html
-                .select(&scraper::Selector::parse("body").unwrap())
-                .next()
-            {
-                for node in el.descendants() {
-                    if node
-                        .ancestors()
-                        .filter_map(|v| v.value().as_element())
-                        .any(|e| {
-                            matches!(
-                                e.name(),
-                                "script"
-                                    | "style"
-                                    | "svg"
-                                    | "noscript"
-                                    | "iframe"
-                                    | "object"
-                                    | "template"
-                            )
-                        })
-                    {
-                        continue;
-                    }
-                    if let Some(e) = node.value().as_element() {
-                        if matches!(
-                            e.name(),
-                            "p" | "div"
-                                | "br"
-                                | "li"
-                                | "section"
-                                | "h1"
-                                | "h2"
-                                | "h3"
-                                | "h4"
-                                | "blockquote"
-                                | "tr"
-                        ) {
-                            body.push('\n')
-                        }
-                        if heading.is_empty() && matches!(e.name(), "h1" | "h2" | "h3") {
-                            heading = scraper::ElementRef::wrap(node)
-                                .unwrap()
-                                .text()
-                                .collect::<String>()
-                                .trim()
-                                .to_string()
-                        }
-                    }
-                    if let Some(t) = node.value().as_text() {
-                        body.push_str(t)
-                    }
-                }
-            }
-            if body.trim().is_empty() {
-                continue;
-            }
-            if heading.is_empty() {
-                heading = format!("第 {} 节", idx + 1)
-            }
-            self.line(&heading, true)?;
-            for l in body
-                .lines()
-                .map(str::trim)
-                .filter(|l| !l.is_empty())
-                .skip_while(|l| *l == heading)
-            {
-                self.line(l, false)?
-            }
-        }
-        Ok(())
-    }
 }
 // Cap unbroken lines without splitting a UTF-8 scalar.
 trait LimitedLine {
@@ -357,7 +215,7 @@ pub fn add(db: &mut Connection, path: &Path) -> Result<Value> {
         offset: 0,
     };
     if format == "epub" {
-        index.epub(tmp)?
+        epub::parse(&mut index, tmp, false)?
     } else {
         index.plain(tmp, format != "txt")?
     }

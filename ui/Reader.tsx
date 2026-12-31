@@ -1,3 +1,5 @@
+import { pageTurn, Turn } from "./pageTurn";
+import { richLine, Detail, EpubDetail, Part } from "./Epub";
 import { flushSync } from "react-dom";
 import { useState, useEffect, useRef, useLayoutEffect, useMemo } from "react";
 import {
@@ -52,7 +54,35 @@ export default function Reader({
   const hidden = !!prefs.immersive;
   const pinnedLeft = !!prefs.pin_toc && left;
   const pinnedRight = !!prefs.pin_notes && right && window.innerWidth > 990;
-  const slide = useRef(0);
+  const motion = useRef<Turn | null>(null);
+  const [detail, showDetail] = useState<Detail>();
+  type Location = {
+    pos: number;
+    origin: number;
+    mode: string;
+    width: number;
+    height: number;
+    left: number;
+    top: number;
+  };
+  const [trail, setTrail] = useState<Location[]>([]);
+  const returning = useRef<Location | null>(null);
+  const [target, setTarget] = useState<number>();
+  const [layoutError, setLayoutError] = useState(false);
+  const drag = useRef<{
+    id: number;
+    x: number;
+    dir: number;
+    bottom: boolean;
+    amount: number;
+    motion?: Turn;
+  } | null>(null);
+  const swallowClick = useRef(0);
+  useEffect(() => {
+    if (target === undefined) return;
+    const timer = setTimeout(() => setTarget(undefined), 1800);
+    return () => clearTimeout(timer);
+  }, [target]);
   // WebKit pauses CSS and frame callbacks when a window is completely covered.
   const [occluded, setOccluded] = useState(document.hidden);
   useEffect(() => {
@@ -99,7 +129,15 @@ export default function Reader({
     change({ immersive: !hidden });
   }
   function tap(e: React.MouseEvent<HTMLDivElement>) {
-    if (setting || draft || sel || !!window.getSelection()?.toString()) return;
+    if (
+      setting ||
+      draft ||
+      sel ||
+      detail ||
+      Date.now() < swallowClick.current ||
+      !!window.getSelection()?.toString()
+    )
+      return;
     window.clearTimeout(clickTimer.current);
     if (e.detail > 1) return;
     const box = e.currentTarget.getBoundingClientRect(),
@@ -168,38 +206,59 @@ export default function Reader({
     U(kind);
     refresh();
   }
+  function follow(to: number) {
+    const el = ref.current!;
+    const location = {
+      pos: cur.current,
+      origin: chunk!.start,
+      mode: prefs.mode,
+      width: el.clientWidth,
+      height: el.clientHeight,
+      left: el.scrollLeft,
+      top: el.scrollTop,
+    };
+    setTrail((t) => [...t.slice(-29), location]);
+    showDetail(undefined);
+    setTarget(to);
+    jump(to);
+  }
+  function back() {
+    if (!trail.length) return;
+    const to = trail[trail.length - 1];
+    setTrail((t) => t.slice(0, -1));
+    setTarget(to.pos);
+    jump(to.pos, true, to);
+  }
+  async function activate(part: Part | Detail) {
+    window.clearTimeout(clickTimer.current);
+    if ("src" in part) {
+      showDetail(part);
+      return;
+    }
+    if (part.kind === "external" && part.url)
+      showDetail({ kind: "external", url: part.url });
+    else if (part.kind === "note" && part.target != null) {
+      const at = part.target;
+      const result = await call("read_range", {
+        start: at,
+        max_characters: 1200,
+      });
+      const lines = (result.content as string).trim().split("\n");
+      const text =
+        lines[0].length < 8 && lines.length > 1
+          ? lines.slice(0, 2).join(" ")
+          : lines[0];
+      showDetail({ kind: "note", text, target: at });
+    } else if (part.kind === "link" && part.target != null) follow(part.target);
+  }
+  const layout: Part[] = chunk?.layout ?? [];
   function decorated(t: string, start: number) {
-    const end = start + length(t),
-      hits = marks.filter(
-        (m) => m.kind === "highlight" && m.start < end && m.end > start,
-      );
-    if (!hits.length) return t;
-    const cuts = Array.from(
-      new Set([
-        start,
-        end,
-        ...hits.flatMap((m) => [
-          Math.max(start, m.start),
-          Math.min(end, m.end),
-        ]),
-      ]),
-    ).sort((a, b) => a - b);
-    return cuts.slice(0, -1).map((v, i) => {
-      const h = hits.find((m) => m.start <= v && m.end > v);
-      return (
-        <span
-          key={v}
-          style={{
-            backgroundColor: h?.color || undefined,
-            color: h ? "#302e27" : undefined,
-          }}
-        >
-          {Array.from(t)
-            .slice(v - start, cuts[i + 1] - start)
-            .join("")}
-        </span>
-      );
-    });
+    const end = start + length(t);
+    const hits = marks.filter(
+      (m) => m.kind === "highlight" && m.start < end && m.end > start,
+    );
+    if (!hits.length && !layout.length) return t;
+    return richLine(t, start, id, layout, hits, activate);
   }
   const chapters = () =>
     call("list_chapters", { limit: 50000 }).then((r) =>
@@ -218,9 +277,10 @@ export default function Reader({
     if (preview.current) return;
     return call("set_reading_progress", { start: cur.current, seconds, visit });
   };
-  function jump(to: number, visit = true) {
+  function jump(to: number, visit = true, restore?: Location) {
     const x = Math.max(0, Math.min(to, book.length - 1));
-    cancelAnimationFrame(slide.current);
+    motion.current?.stop(false);
+    motion.current = null;
     settle.current = Date.now() + 200;
     const ticket = ++seq.current;
     cur.current = x;
@@ -229,11 +289,22 @@ export default function Reader({
       preview.current = false;
       save(0, true);
     }
-    call("read_range", {
-      start: Math.max(0, x - 6500),
+    const args = {
+      start: restore?.origin ?? Math.max(0, x - 6500),
       max_characters: 24000,
-    }).then((r) => {
-      if (ticket === seq.current) C(r);
+    };
+    const read =
+      book.format === "epub" && !layoutError
+        ? call("read_range", { ...args, include_layout: true }).catch(() => {
+            setLayoutError(true);
+            return call("read_range", args);
+          })
+        : call("read_range", args);
+    read.then((r) => {
+      if (ticket === seq.current) {
+        returning.current = restore ?? null;
+        C(r);
+      }
     });
   }
   const preferenceQueue = useRef(Promise.resolve());
@@ -295,7 +366,8 @@ export default function Reader({
       call("selection", { start: 0, end: 0 });
       watched.forEach((k) => window.removeEventListener(k, activity, true));
       window.clearTimeout(clickTimer.current);
-      cancelAnimationFrame(slide.current);
+      motion.current?.stop(false);
+      motion.current = null;
       clearInterval(poll);
       clearInterval(timer);
       flush();
@@ -343,6 +415,26 @@ export default function Reader({
       .find((e) => Number(e.dataset.x) <= cur.current);
     if (!p) return;
     settle.current = Date.now() + 120;
+    // Leave the last verso empty instead of overlapping the previous spread.
+    el.classList.remove("pad-spread");
+    if (
+      double &&
+      el.scrollWidth > el.clientWidth &&
+      Math.round((2 * (el.scrollWidth + 40)) / (el.clientWidth + 40)) % 2 === 1
+    )
+      el.classList.add("pad-spread");
+    const saved = returning.current;
+    returning.current = null;
+    if (
+      saved &&
+      saved.mode === prefs.mode &&
+      saved.width === el.clientWidth &&
+      saved.height === el.clientHeight
+    ) {
+      el.scrollLeft = saved.left;
+      el.scrollTop = saved.top;
+      return;
+    }
     let target = p.offsetLeft;
     if (paged && p.getClientRects().length > 1) {
       const node = p.querySelector("p");
@@ -376,7 +468,8 @@ export default function Reader({
   }
   // Toolbars and transient drawers never change the text viewport or its scroll anchor.
   useLayoutEffect(() => {
-    cancelAnimationFrame(slide.current);
+    motion.current?.stop(false);
+    motion.current = null;
     align();
   }, [
     chunk,
@@ -450,19 +543,25 @@ export default function Reader({
     const t = setTimeout(() => save(), 600);
     return () => clearTimeout(t);
   }, [pos]);
-  function turn(dir: number) {
+  function turn(
+    dir: number,
+    interactive = false,
+    bottom = true,
+  ): Turn | undefined {
     const el = ref.current;
     if (!el) return;
+    motion.current?.stop();
+    motion.current = null;
     settle.current = 0;
+    const instant = reduced() || prefs.turn === "none";
     if (!paged) {
       const top = dir * (el.clientHeight - 52);
-      if (reduced()) {
+      if (instant) {
         el.scrollTop += top;
         scroll();
       } else el.scrollBy({ top, behavior: "smooth" });
       return;
     }
-    cancelAnimationFrame(slide.current);
     const from = el.scrollLeft,
       step = el.clientWidth + 40;
     const to = Math.min(
@@ -470,27 +569,80 @@ export default function Reader({
       Math.max(0, (Math.round(from / step) + dir) * step),
     );
     if (from === to) return;
-    if (reduced()) {
+    if (instant) {
       el.scrollLeft = to;
       scroll();
       return;
     }
-    const start = performance.now();
     settle.current = Infinity;
-    function animate(time: number) {
-      const t = Math.max(0, Math.min(1, (time - start) / 218));
-      el!.scrollLeft = from + (to - from) * (1 - Math.pow(1 - t, 3));
-      if (t < 1) slide.current = requestAnimationFrame(animate);
-      else {
-        settle.current = 0;
-        scroll();
-      }
+    const anim = pageTurn(
+      el,
+      to,
+      prefs.turn,
+      double,
+      prefs.background || paper,
+      (commit) => {
+        motion.current = null;
+        settle.current = commit ? 0 : Date.now() + 80;
+        if (commit) scroll();
+      },
+      bottom,
+    );
+    motion.current = anim;
+    if (!interactive) anim.play();
+    return anim;
+  }
+  function grab(e: React.PointerEvent<HTMLDivElement>) {
+    if (
+      !paged ||
+      prefs.turn !== "curl" ||
+      reduced() ||
+      e.button !== 0 ||
+      !e.isPrimary ||
+      setting ||
+      sel ||
+      motion.current
+    )
+      return;
+    if ((e.target as Element).closest("a,button")) return;
+    const box = ref.current!.getBoundingClientRect();
+    const dir =
+      e.clientX >= box.right - 10 ? 1 : e.clientX <= box.left + 10 ? -1 : 0;
+    if (!dir) return;
+    drag.current = {
+      dir,
+      id: e.pointerId,
+      x: e.clientX,
+      bottom: e.clientY > box.top + box.height / 2,
+      amount: 0,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+  function pull(e: React.PointerEvent<HTMLDivElement>) {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    const distance = (d.x - e.clientX) * d.dir;
+    if (!d.motion && distance < 6) return;
+    if (!d.motion) d.motion = turn(d.dir, true, d.bottom);
+    d.amount = Math.min(
+      1,
+      Math.max(0, distance / (ref.current!.clientWidth * 0.72)),
+    );
+    d.motion?.scrub(d.amount);
+  }
+  function release(e: React.PointerEvent<HTMLDivElement>) {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    drag.current = null;
+    if (d.motion) {
+      swallowClick.current = Date.now() + 250;
+      d.motion.play(e.type === "pointerup" && d.amount >= 0.24);
     }
-    slide.current = requestAnimationFrame(animate);
   }
   useEffect(() => {
     const el = ref.current;
     const swipe = (e: WheelEvent) => {
+      if (detail || drag.current) return;
       if (e.ctrlKey || (!paged && Math.abs(e.deltaX) <= Math.abs(e.deltaY)))
         return;
       e.preventDefault();
@@ -510,6 +662,20 @@ export default function Reader({
     };
     el?.addEventListener("wheel", swipe, { passive: false });
     const f = (e: KeyboardEvent) => {
+      if (detail || drag.current) return;
+      if (
+        trail.length &&
+        ((e.metaKey && e.key === "[") || (e.altKey && e.key === "ArrowLeft"))
+      ) {
+        e.preventDefault();
+        back();
+        return;
+      }
+      if (
+        e.key === " " &&
+        (e.target as HTMLElement).matches?.("button:focus-visible")
+      )
+        return;
       if ((e.target as HTMLElement).matches?.("input,select,textarea")) return;
       if (
         e.key.toLowerCase() === "i" &&
@@ -733,6 +899,11 @@ export default function Reader({
         >
           <div
             className="grow min-h-0 flex justify-center reading-surface"
+            onPointerDown={grab}
+            onPointerMove={pull}
+            onPointerUp={release}
+            onPointerCancel={release}
+            onLostPointerCapture={release}
             onClick={tap}
             style={{
               padding:
@@ -769,13 +940,28 @@ export default function Reader({
                     <div
                       key={start}
                       data-x={start}
-                      className={paged && title ? "chapter-start" : undefined}
+                      className={[
+                        paged && title ? "chapter-start" : "",
+                        target != null &&
+                        target >= start &&
+                        target <= start + length(t)
+                          ? "link-arrival"
+                          : "",
+                      ].join(" ")}
                       style={{ marginBottom: prefs.paragraph }}
                     >
                       {title && (
                         <h3>{t === title ? decorated(t, start) : title}</h3>
                       )}
-                      {t !== title && <p>{decorated(t, start)}</p>}
+                      {t !== title && (
+                        <p
+                          className={
+                            t.trim() === "\ufffc" ? "epub-plate" : undefined
+                          }
+                        >
+                          {decorated(t, start)}
+                        </p>
+                      )}
                     </div>
                   ),
               )}
@@ -948,6 +1134,25 @@ export default function Reader({
           )}
         </div>
       </div>
+      {detail && (
+        <EpubDetail
+          detail={detail}
+          close={() => showDetail(undefined)}
+          go={follow}
+          activate={activate}
+        />
+      )}
+      {trail.length > 0 && !sel && !detail && (
+        <button
+          className="return-link row"
+          title="返回跳转前的位置 · ⌘["
+          onClick={back}
+        >
+          <ChevronLeft />
+          返回原处
+        </button>
+      )}
+      {layoutError && <div className="toast">此 EPUB 暂时使用纯文本显示</div>}
       {sel && (
         <div className="selection row" onMouseDown={(e) => e.preventDefault()}>
           {["#f9df89", "#b6dfbf", "#a9d7f5", "#f7bcb6"].map((color) => (
@@ -1014,6 +1219,26 @@ export default function Reader({
               </button>
             ))}
           </div>
+          <label className="turn-style">
+            <span>翻页效果</span>
+            <select
+              aria-label="翻页效果"
+              value={prefs.turn}
+              onChange={(e) => change({ turn: e.target.value })}
+            >
+              <option value="curl">仿真卷页</option>
+              <option value="slide">左右滑动</option>
+              <option value="fade">淡入淡出</option>
+              <option value="none">无动画</option>
+            </select>
+          </label>
+          {(!paged || prefs.turn === "curl") && (
+            <small className="turn-tip">
+              {!paged
+                ? "切换到单页或双页后生效"
+                : "从书页外缘向内拖动，松手翻页"}
+            </small>
+          )}
           <label>
             字体
             <select

@@ -73,10 +73,39 @@ fn spoiler_and_backup() {
     );
     let a = json!({"path":tmp.path().join("backup.sqlite"),"confirm":true});
     human.call("backup_library", &a).unwrap();
+    // Versions before 0.2 have no EPUB layout cache.
+    rusqlite::Connection::open(tmp.path().join("backup.sqlite"))
+        .unwrap()
+        .execute("DROP TABLE epub_parts", [])
+        .unwrap();
     human
         .call("update_book", &json!({"book_id":1,"guarded":false}))
         .unwrap();
     assert_eq!(agent.call("list_analysis", &b).unwrap()["total"], 1);
     human.call("restore_library", &a).unwrap();
+    assert_eq!(
+        human
+            .call("read_range", &json!({"book_id":1,"include_layout":true}))
+            .unwrap()["layout"],
+        json!([])
+    );
     assert_eq!(agent.call("list_analysis", &b).unwrap()["total"], 0);
+}
+
+#[test]
+fn web_links_are_browser_only() {
+    use lumen_core::web_url;
+    assert_eq!(
+        web_url("https://example.org/a#note").as_deref(),
+        Some("https://example.org/a#note")
+    );
+    for invalid in [
+        "file:///tmp/book",
+        "data:text/html,test",
+        "javascript:alert(1)",
+        "https://reader@example.org",
+        "//example.org",
+    ] {
+        assert!(web_url(invalid).is_none());
+    }
 }

@@ -11,7 +11,8 @@ cleanup() {
 }
 trap cleanup EXIT
 python3 tests/books.py "$work/books"
-cargo run --locked -p lumen-core --example seed -- "$work/books"/*
+python3 tests/illustrated.py "$work/illustrated.epub"
+cargo run --locked -p lumen-core --example seed -- "$work/books"/* "$work/illustrated.epub"
 cargo build --locked -p lumen-reader
 node_modules/.bin/vite --mode reader-test --host localhost &
 server=$!

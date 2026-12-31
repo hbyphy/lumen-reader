@@ -237,6 +237,7 @@ impl Library {
             self.db.backup("main", safety, None)?;
             self.db
                 .restore("main", p, None::<fn(rusqlite::backup::Progress)>)?;
+            self.db.execute_batch(include_str!("import/layout.sql"))?;
         } else {
             ensure!(
                 self.human

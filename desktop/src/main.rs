@@ -76,13 +76,23 @@ fn window_controls(window: tauri::WebviewWindow, hidden: bool) -> Result<(), Str
     }
     Ok(())
 }
+#[tauri::command]
+fn open_web(url: String) -> Result<(), String> {
+    let address = lumen_core::web_url(&url).ok_or("不支持的外部链接")?;
+    std::process::Command::new("/usr/bin/open")
+        .arg(address)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             run,
             choose,
             fonts,
-            window_controls
+            window_controls,
+            open_web
         ])
         .run(tauri::generate_context!())
         .expect("Lumen Reader");

@@ -16,6 +16,7 @@ export const statuses: Record<string, string> = {
 };
 export const defaults: Data = {
   mode: "scroll",
+  turn: "curl",
   immersive: false,
   font: "Songti SC",
   size: 21,
@@ -36,3 +37,4 @@ export const themes: Record<string, string[]> = {
 };
 export const controls = (hidden: boolean) =>
   invoke("window_controls", { hidden });
+export const openWeb = (url: string) => invoke("open_web", { url });

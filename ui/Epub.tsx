@@ -1,0 +1,331 @@
+import { useEffect, useRef, useState } from "react";
+import { ArrowUpRight, X, ZoomIn, ZoomOut } from "lucide-react";
+import { api, Data, openWeb } from "./api";
+
+export type Part = {
+  id: number;
+  start: number;
+  end: number;
+  kind: string;
+  alt?: string;
+  width?: number;
+  height?: number;
+  url?: string;
+  target?: number;
+};
+
+export type Detail =
+  | { kind: "image"; src: string; alt: string; link?: Part }
+  | { kind: "note"; target: number; text: string }
+  | { kind: "external"; url: string };
+
+type Action = (p: Part | Detail) => void;
+
+function Illustration({
+  book,
+  part,
+  link,
+  activate,
+}: {
+  book: number;
+  part: Part;
+  link?: Part;
+  activate: Action;
+}) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const [src, setSrc] = useState("");
+  const [failed, setFailed] = useState(part.kind === "missing");
+  const alt = part.alt || "书中插图";
+  useEffect(() => {
+    const button = ref.current;
+    if (!button || failed) return;
+    let stale = false;
+    const root = button.closest("article")!;
+    const rect = button.getBoundingClientRect(),
+      viewport = root.getBoundingClientRect();
+    const load = () => {
+      api("get_illustration", { book_id: book, id: part.id })
+        .then((r) => {
+          if (!stale) setSrc(r.image);
+        })
+        .catch(() => {
+          if (!stale) setFailed(true);
+        });
+    };
+    // WebKit can defer observer callbacks in a covered window.
+    let observer: IntersectionObserver | undefined;
+    if (
+      rect.right >= viewport.left &&
+      rect.left <= viewport.right &&
+      rect.top <= viewport.bottom &&
+      rect.bottom >= viewport.top
+    )
+      load();
+    else {
+      observer = new IntersectionObserver(
+        (entries) => {
+          if (!entries.some((e) => e.isIntersecting)) return;
+          observer?.disconnect();
+          load();
+        },
+        { root, rootMargin: "100% 120%" },
+      );
+      observer.observe(button);
+    }
+    return () => {
+      stale = true;
+      observer?.disconnect();
+    };
+  }, [part.id, book, failed]);
+  if (failed)
+    return (
+      <span
+        className="epub-missing"
+        role="img"
+        aria-label={alt}
+        data-label={alt + " · 暂无法显示"}
+      />
+    );
+  const ratio = part.width! / part.height!;
+  const inline = Math.max(part.width!, part.height!) <= 64;
+  return (
+    <button
+      ref={ref}
+      type="button"
+      title={link?.kind === "note" ? "查看脚注" : alt + " · 放大"}
+      className={"epub-image" + (inline ? " inline-picture" : "")}
+      style={{
+        aspectRatio: String(ratio),
+        width: inline
+          ? "1.2em"
+          : "min(100%, " + part.width + "px, " + ratio * 62 + "vh)",
+      }}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (link?.kind === "note") activate(link);
+        else if (src) activate({ kind: "image", src, alt, link });
+      }}
+    >
+      {src && (
+        <img
+          src={src}
+          onError={() => setFailed(true)}
+          alt={alt}
+          draggable={false}
+        />
+      )}
+    </button>
+  );
+}
+
+// Render only typed annotations over the normalized text. Keep the original
+// replacement character in the text range for selection / citation offsets.
+export function richLine(
+  text: string,
+  start: number,
+  book: number,
+  layout: Part[],
+  highlights: Data[],
+  activate: Action,
+) {
+  const chars = Array.from(text);
+  const end = start + chars.length;
+  const parts = layout.filter(
+    (p) =>
+      (p.start < end && p.end > start) ||
+      (p.start === p.end && p.start >= start && p.start <= end),
+  );
+  if (!parts.length && !highlights.length) return text;
+  const cuts = Array.from(
+    new Set([
+      start,
+      end,
+      ...[...parts, ...highlights].flatMap((p) => [
+        Math.max(start, p.start),
+        Math.min(end, p.end),
+      ]),
+    ]),
+  ).sort((a, b) => a - b);
+  return cuts.map((v, i) => {
+    const next = cuts[i + 1] ?? v;
+    const active = parts.filter((p) => p.start <= v && p.end > v);
+    const h = highlights.find((p) => p.start <= v && p.end > v);
+    const pictures = parts.filter(
+      (p) => (p.kind === "image" || p.kind === "missing") && p.start === v,
+    );
+    if (next === v && !pictures.length) return null;
+    const link = active.find((p) =>
+      ["link", "external", "note"].includes(p.kind),
+    );
+    const pictureLink =
+      link ??
+      parts.find(
+        (p) =>
+          p.start === v &&
+          p.end === v &&
+          ["link", "note", "external"].includes(p.kind),
+      );
+    const label = chars.slice(v - start, next - start).join("");
+    const title =
+      link?.kind === "external"
+        ? link.url
+        : link?.kind === "note"
+          ? "查看脚注"
+          : "跳转到书内位置";
+    const content = (
+      <span
+        className={active.map((p) => "epub-" + p.kind).join(" ")}
+        style={h ? { backgroundColor: h.color, color: "#302e27" } : undefined}
+      >
+        {label}
+      </span>
+    );
+    return (
+      <span key={v}>
+        {pictures.map((p) => (
+          <Illustration
+            key={p.id}
+            part={p}
+            book={book}
+            link={pictureLink}
+            activate={activate}
+          />
+        ))}
+        {pictures.some((p) => p.end > v) ? (
+          <span className="epub-marker">{label}</span>
+        ) : link ? (
+          <a
+            role="link"
+            tabIndex={0}
+            title={title}
+            className="epub-anchor"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              if (!window.getSelection()?.toString()) activate(link);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                activate(link);
+              }
+            }}
+          >
+            {content}
+          </a>
+        ) : (
+          content
+        )}
+      </span>
+    );
+  });
+}
+
+export function EpubDetail({
+  detail,
+  close,
+  go,
+  activate,
+}: {
+  detail: Detail;
+  close: () => void;
+  go: (target: number) => void;
+  activate: Action;
+}) {
+  const [zoom, setZoom] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = dialog.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      aria-label={
+        detail.kind === "image"
+          ? "查看插图"
+          : detail.kind === "note"
+            ? "脚注"
+            : "外部链接"
+      }
+      className={"epub-detail " + (detail.kind === "image" ? "lightbox" : "")}
+      onCancel={close}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
+    >
+      {detail.kind === "image" ? (
+        <>
+          <div
+            className={"epub-zoom " + (zoom ? "zoomed" : "")}
+            onClick={(e) => {
+              if (e.currentTarget === e.target) close();
+            }}
+          >
+            <img
+              src={detail.src}
+              alt={detail.alt}
+              onClick={() => setZoom(!zoom)}
+            />
+          </div>
+          <div className="row">
+            <span>{detail.alt}</span>
+            {detail.link && (
+              <button
+                className="flex items-center gap-1 whitespace-nowrap"
+                title="打开图片链接"
+                onClick={() => activate(detail.link!)}
+              >
+                <ArrowUpRight />
+                {detail.link.kind === "external" ? "查看外链" : "前往书内链接"}
+              </button>
+            )}
+            <button
+              title={zoom ? "还原" : "放大"}
+              onClick={() => setZoom(!zoom)}
+            >
+              {zoom ? <ZoomOut /> : <ZoomIn />}
+            </button>
+            <button title="关闭插图" onClick={close}>
+              <X />
+            </button>
+          </div>
+        </>
+      ) : (
+        <section>
+          <div className="row">
+            <strong className="grow">
+              {detail.kind === "note" ? "脚注" : "打开外部链接？"}
+            </strong>
+            <button title="关闭" onClick={close}>
+              <X />
+            </button>
+          </div>
+          <p>{detail.kind === "note" ? detail.text : detail.url}</p>
+          <div className="row justify-end">
+            {detail.kind === "note" ? (
+              <button className="primary" onClick={() => go(detail.target)}>
+                前往注释
+              </button>
+            ) : (
+              <>
+                <button onClick={close}>取消</button>
+                <button
+                  className="primary row"
+                  onClick={async () => {
+                    await openWeb(detail.url);
+                    close();
+                  }}
+                >
+                  在浏览器打开
+                  <ArrowUpRight />
+                </button>
+              </>
+            )}
+          </div>
+        </section>
+      )}
+    </dialog>
+  );
+}

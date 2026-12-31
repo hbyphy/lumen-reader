@@ -54,6 +54,18 @@ for b in books:
     assert b["author"] and b["title"]
     if b["format"] == "txt":
         assert call("list_chapters", book_id=id)["total"] == 7
+# The v1 fixture has identical text coordinates. Remove the optional cache
+# and exercise the lazy legacy path through a fresh CLI connection.
+legacy = next(b["book_id"] for b in books if b["format"] == "epub")
+plain = call("read_range", book_id=legacy)
+with sqlite3.connect(root / "library.sqlite") as db:
+    db.execute("DROP TABLE epub_parts")
+rebuilt = cli("range", "--book-id", str(legacy), "--include-layout")
+assert rebuilt["content"] == plain["content"]
+with sqlite3.connect(root / "library.sqlite") as db:
+    assert db.execute(
+        "SELECT count(*) FROM epub_parts WHERE book=? AND start=-1", (legacy,)
+    ).fetchone() == (1,)
 id = next(b["book_id"] for b in books if b["format"] == "txt")
 p = dict(book_id=id)
 r = call("read_chapter", **p, chapter=1, max_characters=5)
@@ -102,6 +114,51 @@ assert (workspace / "original/book.txt").read_bytes() in [
 call("get_reader_preferences")
 call("set_reader_preferences", mode="double", size=19)
 assert call("get_statistics")["days"] == []
+# A second fixture exercises binary data and typed links without embedding XHTML.
+from illustrated import make
+
+make(root / "sample.epub")
+sample = call("import_book", path=str(root / "sample.epub"))["book_id"]
+source = dict(book_id=sample)
+rich = call("read_range", **source, include_layout=True)
+assert rich == cli("range", "--book-id", str(sample), "--include-layout")
+assert "layout" not in call("read_range", **source)
+assert "evil" not in str(rich) and "javascript:" not in str(rich)
+links = [p for p in rich["layout"] if p["kind"] == "link"]
+assert len(links) == 5 and rich["content"][links[0]["target"] :].startswith("航海日志")
+assert rich["content"][links[1]["target"] :].startswith("从海湾绕到")
+footnote = next(p for p in rich["layout"] if p["kind"] == "note")
+assert rich["content"][footnote["target"] :].startswith("〔1〕灯塔")
+external = [p["url"] for p in rich["layout"] if p["kind"] == "external"]
+assert external == ["https://example.org/chart"]
+images = [p for p in rich["layout"] if p["kind"] == "image"]
+assert len(images) == 2 and all(i["width"] == 720 for i in images)
+assert links[-1]["start"] == images[-1]["start"]
+for image in images:
+    assert call("get_illustration", **source, id=image["id"])["image"].startswith(
+        "data:image/png;base64,"
+    )
+for style in ("curl", "slide", "fade", "none"):
+    assert call("set_reader_preferences", turn=style)["preferences"]["turn"] == style
+assert rpc(
+    "tools/call", dict(name="set_reader_preferences", arguments=dict(turn="bad"))
+)["isError"]
+with sqlite3.connect(root / "library.sqlite") as db:
+    db.execute("UPDATE books SET guarded=1 WHERE id=?", (sample,))
+    db.execute(
+        "INSERT INTO progress VALUES(?, 'human',?,0)", (sample, images[0]["start"])
+    )
+safe = call("read_range", **source, include_layout=True)
+assert not any(
+    p["kind"] in ("image", "link", "note", "external") for p in safe["layout"]
+)
+assert rpc(
+    "tools/call",
+    dict(name="get_illustration", arguments=dict(**source, id=images[0]["id"])),
+)["isError"]
+with sqlite3.connect(root / "library.sqlite") as db:
+    db.execute("PRAGMA foreign_keys=ON")
+    db.execute("DELETE FROM books WHERE id=?", (sample,))
 proc.stdin.close()
 assert proc.wait() == 0
 # Only explicit local approval may remove a book.
@@ -128,4 +185,4 @@ assert cli("books", "list")["total"] == 7
 os.environ["LUMEN_APPROVE_RESTORE"] = str(root / "snapshot.sqlite")
 assert cli("restore", "--path", root / "snapshot.sqlite", "--confirm")["ok"]
 assert cli("books", "list")["total"] == 8
-print("PASS", len(tools), "available tools, 8 books, CLI and MCP")
+print("PASS", len(tools), "available tools, 9 books, CLI and MCP")

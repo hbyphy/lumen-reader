@@ -6,7 +6,7 @@ root = pathlib.Path(__file__).resolve().parents[1]
 tools = []
 fields = {}
 for line in """book_id 1 1 图书编号
-id 1 1 标注编号
+id 1 1 标注或插图编号
 chapter 1 1 章节序号
 end_chapter 2 1 最后一章
 start 0 0 全书起点（含）
@@ -57,6 +57,7 @@ for k, d in dict(
     immersive="隐藏阅读工具栏",
     pin_toc="固定目录",
     pin_notes="固定批注",
+    include_layout="返回 EPUB 插图编号、链接和排版范围，默认关闭",
     include_metadata="附带元数据",
     include_notes="附带笔记",
     favorite="收藏",
@@ -74,7 +75,8 @@ author 林泊舟 作者
 category 小说 分类
 tags 海岛,文学 逗号分隔标签
 status reading 阅读状态
-mode scroll 翻页方式
+mode scroll 阅读方式
+turn slide 分页动效，卷页、滑动、渐隐或无动画
 theme paper 主题
 font Songti 字体家族名
 background #fffaf0 背景或空串
@@ -93,6 +95,7 @@ for k, v in dict(
     actor="human agent",
     status="unread reading finished paused",
     mode="scroll page double",
+    turn="curl slide fade none",
     theme="light paper sage dark oled",
     topic="characters relationships timeline worldbuilding narrative writing-style foreshadowing chapter-summaries dialogue pacing scenes density suspense comparison",
 ).items():
@@ -146,12 +149,13 @@ progress = shape("book_id actor:s start")
 read = shape(
     "book_id chapter chapter_title:s start end content:s start_paragraph end_paragraph has_more:b next_cursor:c position?"
 )
-read["properties"].update(metadata=book, notes=array(mark))
+part = shape("id start end kind:s target? url?:s alt?:s width? height?")
+read["properties"].update(metadata=book, notes=array(mark), layout=array(part))
 ok = shape("ok:b")
 imp = shape("book_id? duplicate?:b error?:s path?:s")
 impout = shape("book_id? duplicate?:b total?")
 impout["properties"]["items"] = array(imp)
-pref = "immersive pin_toc pin_notes mode font size line spacing paragraph width margin indent theme color background"
+pref = "immersive pin_toc pin_notes mode turn font size line spacing paragraph width margin indent theme color background"
 preferences = obj(
     dict(
         preferences=dict(
@@ -201,6 +205,13 @@ add(
     opt=page + " favorite tags category status author rating",
 )
 add("get_book", "books info", "读取元数据", book, "book_id")
+add(
+    "get_illustration",
+    "illustration",
+    "获取可见 EPUB 插图的 data URL，编号来自 include_layout",
+    shape("image:s"),
+    "book_id id",
+)
 add("get_cover", "books cover", "读取封面", shape("cover:s"), "book_id")
 add("import_book", "books import", "导入文件或目录", impout, "path", "", "write")
 add(
@@ -222,7 +233,7 @@ add(
     "",
     "write",
 )
-rng = "start end start_paragraph end_paragraph sentence max_characters max_tokens cursor include_metadata include_notes"
+rng = "start end start_paragraph end_paragraph sentence max_characters max_tokens cursor include_metadata include_notes include_layout"
 add("read_chapter", "read", "按章节读取", read, "book_id chapter", "end_chapter " + rng)
 add("read_range", "range", "按字符、段落或句子读取", read, "book_id", rng)
 for loc in ["book", "library"]:
