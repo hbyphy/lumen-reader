@@ -1,10 +1,31 @@
 use lumen_core::Library;
 use serde_json::Value;
+
+#[cfg(target_os = "macos")]
+mod account;
+
 #[tauri::command]
-async fn run(op: String, args: Value) -> Result<Value, String> {
+async fn run(window: tauri::WebviewWindow, op: String, args: Value) -> Result<Value, String> {
+    if window.label() != "main" {
+        return Err("请从主窗口操作".into());
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let mut lib = Library::new(true).map_err(|e| e.to_string())?;
-        lib.call(&op, &args).map_err(|e| e.to_string())
+        #[cfg(target_os = "macos")]
+        if op == "source_zlibrary"
+            && matches!(
+                args["action"].as_str(),
+                Some("account" | "status" | "logout" | "search" | "download")
+            )
+        {
+            return account::run(&window, &mut lib, args);
+        }
+        let result = lib.call(&op, &args).map_err(|e| e.to_string())?;
+        #[cfg(target_os = "macos")]
+        if (op == "source_zlibrary" && args["action"] == "configure") || op == "restore_library" {
+            account::close(&window)?;
+        }
+        Ok(result)
     })
     .await
     .map_err(|e| e.to_string())?

@@ -1,6 +1,7 @@
 // Run only in a generated development library.
 import { suggestedTitle, shortAuthor } from "../ui/bookTitle";
 import { pageTurn } from "../ui/pageTurn";
+import { catalog } from "../ui/catalog";
 import { api } from "../ui/api";
 import { noteGroups } from "../ui/endnotes";
 window.addEventListener("error", (e) => report(e.message));
@@ -139,6 +140,48 @@ async function run() {
   await until(() => find(card), "Restore the book");
   if (!artwork() || artwork().src !== art.src || find(card + " .cover svg"))
     throw Error("Lost cover after a filter removed the card");
+  const versions = [
+    {
+      source: { id: "z" },
+      items: [
+        {
+          name: "灯 塔",
+          author: "Lin",
+          format: "EPUB",
+          language: "中文",
+          publisher: "海风",
+        },
+        {
+          name: "灯 塔",
+          author: "Lin",
+          format: "PDF",
+          language: "英文",
+          publisher: "月光",
+        },
+        { name: "灯 塔", author: "周", format: "EPUB", language: "中文" },
+      ],
+    },
+    {
+      source: { id: "text" },
+      items: [
+        { name: "灯　塔", author: "lin", url: "/1" },
+        { name: "灯 塔", author: "", url: "/2" },
+        { name: "灯 塔", author: "", url: "/3" },
+      ],
+    },
+    { source: { id: "other" }, error: "Timeout" },
+  ];
+  const all = catalog(versions, "", {});
+  if (
+    all.rows.length !== 4 ||
+    all.rows[0][1].length !== 3 ||
+    all.options.language.size !== 2 ||
+    catalog(versions, "z", { format: "EPUB" }).rows.length !== 2 ||
+    catalog(versions, "", { language: "中文", publisher: "海风" }).rows
+      .length !== 1 ||
+    catalog(versions, "text", {}).rows.length !== 3
+  )
+    throw Error("Search results merged unrelated editions or lost filters");
   const online = '[title="在线书库"]';
   const sources = '[title="导入与管理书源"]';
   const zSite = '[aria-label="Z-Library 站点"]';
@@ -148,11 +191,23 @@ async function run() {
     () => find(".online-provider input")?.checked,
     "Open online library",
   );
-  if (find(".online-results") || find(".book"))
+  if (
+    find(".online-results") ||
+    find(".book") ||
+    find(".online .account-login") ||
+    find(".online .online-link") ||
+    find(".online .online-help")
+  )
     throw Error("Unexpected initial search");
   find('.online [title="书源管理"]').click();
   await until(() => find(zSite), "Z-Library settings");
+  await until(
+    () => find(".site-account .account-login:enabled"),
+    "Account login belongs to source settings",
+  );
   await type(zSite, "https://example.org/login?token=test");
+  if (!find(".account-login:disabled"))
+    throw Error("Account login on edited address");
   find(".site-form button").click();
   await until(() => find('.online [role="alert"]'), "Reject credential URLs");
   await type(zSite, "example.org");
@@ -166,6 +221,8 @@ async function run() {
     () => find(zToggle)?.getAttribute("aria-checked") === "false",
     "Disable Z-Library",
   );
+  if (find(".site-account"))
+    throw Error("Account visible for disabled provider");
   const sourceInput = 'textarea[aria-label="书源 JSON"]';
   const submit = ".source-foot .primary";
   const close = '[title="关闭书源管理"]';

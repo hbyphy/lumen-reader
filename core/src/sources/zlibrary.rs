@@ -1,5 +1,5 @@
-// The desktop only requests public pages on an explicit search or download.
-// Authentication, scripts and site verification stay in the system browser.
+// The macOS UI uses an isolated WebKit profile. Revalidate untrusted search
+// metadata and downloaded bytes in core. The HTTP reader remains stateless.
 use super::*;
 use scraper::{ElementRef, Html, Selector};
 use std::time::Duration;
@@ -59,8 +59,13 @@ fn search_url(base: &Url, keyword: &str) -> Result<Url> {
 fn same_site(base: &Url, href: &str, prefix: &str) -> Option<Url> {
     let u = address(base.join(href).ok()?.as_str()).ok()?;
     let id = u.path().strip_prefix(prefix)?.split('/').next()?;
-    (u.origin() == base.origin() && !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
-        .then_some(u)
+    // Older catalog links use numbers, current editions use opaque identifiers.
+    let valid = (1..=24).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit())
+        || (8..=32).contains(&id.len())
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'));
+    (u.origin() == base.origin() && valid).then_some(u)
 }
 
 fn select(css: &str) -> Selector {
@@ -143,7 +148,7 @@ fn download_link(detail: &Url, page: &str) -> Result<Url> {
         .select(&select("a[href]"))
         .filter_map(|a| same_site(detail, a.attr("href")?, "/dl/"))
         .find(|url| url.path().split('/').nth(2) == Some(id))
-        .context("没有找到同站公开下载链接，请在浏览器中继续")
+        .context("该版本没有可用的站内下载链接")
 }
 
 fn save(db: &mut Library, name: &str, format: &str, data: &[u8], header: &str) -> Result<Value> {
@@ -156,7 +161,7 @@ fn save(db: &mut Library, name: &str, format: &str, data: &[u8], header: &str) -
     match format {
         "EPUB" => ensure!(
             data.starts_with(b"PK\x03\x04"),
-            "站点未返回 EPUB，请在浏览器中确认"
+            "站点未返回 EPUB，请检查账号或所选版本"
         ),
         "TXT" => {
             let start = String::from_utf8_lossy(&data[..data.len().min(1024)]);
@@ -167,7 +172,7 @@ fn save(db: &mut Library, name: &str, format: &str, data: &[u8], header: &str) -
                         .trim_start()
                         .starts_with(['<', '{', '['])
                     && !start.contains('\0'),
-                "站点未返回纯文本，请在浏览器中确认"
+                "站点未返回纯文本，请检查账号或所选版本"
             );
         }
         _ => bail!("仅支持直接获取 EPUB 和 TXT"),
@@ -188,6 +193,95 @@ fn save(db: &mut Library, name: &str, format: &str, data: &[u8], header: &str) -
     db.call("import_book", &json!({"path":path}))
 }
 
+fn checked_site(db: &Library, a: &Value) -> Result<Url> {
+    let settings = config(db);
+    ensure!(
+        db.human && settings["enabled"] == true,
+        "请先启用 Z-Library"
+    );
+    ensure!(
+        a["site"] == settings["site"],
+        "站点已更改，请重新打开在线书库"
+    );
+    origin(s(&settings, "site"))
+}
+
+// A book number identifies an edition on a given site. Do not infer ownership
+// just because an unrelated copy in the library has the same title.
+fn edition_key(url: &Url) -> String {
+    format!(
+        "z-edition:{}:{}",
+        url.origin().ascii_serialization(),
+        url.path().split('/').nth(2).unwrap_or_default()
+    )
+}
+
+fn editions(db: &Library, base: &Url, rows: &Value) -> Result<Value> {
+    let mut seen = HashSet::new();
+    let mut items = Vec::new();
+    let mut local = db
+        .db
+        .prepare("SELECT id FROM books WHERE id=? AND digest=?")?;
+    let rows = rows.as_array().context("未能识别网站返回的图书")?;
+    for row in rows.iter().take(160) {
+        let Some(mut u) = same_site(base, s(row, "url"), "/book/") else {
+            continue;
+        };
+        u.set_query(None);
+        u.set_fragment(None);
+        let key = edition_key(&u);
+        let name = clean(s(row, "name"));
+        if name.is_empty() || !seen.insert(key.clone()) {
+            continue;
+        }
+        let saved = db.val(&key);
+        let id: Option<i64> = if let Some(id) = saved["id"].as_i64() {
+            local
+                .query_row(params![id, s(&saved, "digest")], |r| r.get(0))
+                .optional()?
+        } else {
+            None
+        };
+        let mut v = json!({"name":name,"url":u.as_str(),"book_id":id,
+           "format":clean(s(row,"format")).to_ascii_uppercase()});
+        for field in ["author", "language", "year", "isbn", "publisher", "size"] {
+            v[field] = json!(clean(s(row, field)));
+        }
+        let thumb = s(row, "thumbnail");
+        if thumb.len() < 32 * 1024 && thumb.starts_with("data:image/jpeg;base64,/9j/") {
+            v["thumbnail"] = json!(thumb);
+        }
+        items.push(v);
+        if items.len() == 80 {
+            break;
+        }
+    }
+    ensure!(
+        rows.is_empty() || !items.is_empty(),
+        "站点返回的图书链接不可用"
+    );
+    Ok(json!({"items":items}))
+}
+
+impl Library {
+    /// Native WebKit writes to an app-selected temporary destination only.
+    /// This function is not exposed as a path-based IPC command.
+    pub fn import_zlibrary_edition(&mut self, a: &Value, data: &[u8], mime: &str) -> Result<Value> {
+        let base = checked_site(self, a)?;
+        let detail = same_site(&base, s(a, "url"), "/book/").context("无效的图书地址")?;
+        ensure!(data.len() <= BOOK, "文件超过 64 MiB");
+        let book = save(self, s(a, "name"), s(a, "format"), data, mime)?;
+        let id = num(&book, "book_id", 0);
+        let digest: String =
+            self.db
+                .query_row("SELECT digest FROM books WHERE id=?", [id], |row| {
+                    row.get(0)
+                })?;
+        self.put(&edition_key(&detail), &json!({"id":id,"digest":digest}))?;
+        Ok(book)
+    }
+}
+
 pub(super) fn run(db: &mut Library, a: &Value) -> Result<Value> {
     let action = s(a, "action");
     if action == "configure" {
@@ -197,14 +291,19 @@ pub(super) fn run(db: &mut Library, a: &Value) -> Result<Value> {
         let site = origin(s(a, "site"))?.origin().ascii_serialization();
         return db.put(SETTINGS, &json!({"site":site,"enabled":a["enabled"]==true}));
     }
-    let settings = config(db);
-    ensure!(settings["enabled"] == true, "请先启用 Z-Library");
-    ensure!(
-        a["site"] == settings["site"],
-        "站点已更改，请重新打开在线书库"
-    );
-    let base = origin(s(&settings, "site"))?;
+    let base = checked_site(db, a)?;
     match action {
+        "editions" => editions(db, &base, &a["items"]),
+        "detail" => {
+            ensure!(
+                matches!(s(a, "format"), "EPUB" | "TXT"),
+                "仅支持直接获取 EPUB 和 TXT"
+            );
+            let mut url = same_site(&base, s(a, "url"), "/book/").context("无效的图书地址")?;
+            url.set_query(None);
+            url.set_fragment(None);
+            Ok(json!({"url":url.as_str()}))
+        }
         "link" if s(a, "keyword").trim().is_empty() => Ok(json!({"url":base.as_str()})),
         "search" | "link" => {
             let url = search_url(&base, s(a, "keyword"))?;
@@ -212,7 +311,7 @@ pub(super) fn run(db: &mut Library, a: &Value) -> Result<Value> {
                 return Ok(json!({"url":url.as_str()}));
             }
             let (_, html) = net::get(url, PAGE, Some(&base))?;
-            Ok(json!({"items":results(&base,&html)?}))
+            editions(db, &base, &json!(results(&base, &html)?))
         }
         "download" => {
             let format = s(a, "format");
@@ -227,13 +326,12 @@ pub(super) fn run(db: &mut Library, a: &Value) -> Result<Value> {
                     .split('/')
                     .take(3)
                     .eq(detail.path().split('/').take(3)),
-                "详情已跳转，请在浏览器中确认"
+                "详情已跳转，请检查账号或所选版本"
             );
             let link = download_link(&url, &page)?;
-            ensure!(config(db) == settings, "站点配置已变更，已取消下载");
+            checked_site(db, a)?;
             let (_, data, header) = net::fetch(link, BOOK, Some(&base), Duration::from_secs(90))?;
-            ensure!(config(db) == settings, "站点配置已变更，已取消入库");
-            save(db, s(a, "name"), format, &data, &header)
+            db.import_zlibrary_edition(a, &data, &header)
         }
         _ => bail!("未知的在线书库操作"),
     }
@@ -399,6 +497,42 @@ mod tests {
                 .unwrap()
                 .len(),
             2
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn linked_edition_is_validated_against_the_library() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut db = Library::at(dir.path().into(), true)?;
+        let site = "https://example.org";
+        db.call(
+            "source_zlibrary",
+            &json!({"action":"configure","site":site,"enabled":true}),
+        )?;
+        let remote = json!({"site":site,"name":"海港","url":"/book/ab1234xyZo/example?ignored=x","format":"TXT"});
+        let rows = json!({"site":site,"action":"editions","items":[remote,remote,{"url":"//other.example.org/book/12","name":"cross-origin"},{"url":"javascript:void(0)","name":"invalid"}]});
+        let normalized = db.call("source_zlibrary", &rows)?;
+        assert_eq!(normalized["items"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            normalized["items"][0]["url"],
+            "https://example.org/book/ab1234xyZo/example"
+        );
+        assert!(normalized["items"][0]["book_id"].is_null());
+        let book = db.import_zlibrary_edition(&remote, "夜幕下的海港".as_bytes(), "text/plain")?;
+        assert_eq!(
+            db.call("source_zlibrary", &rows)?["items"][0]["book_id"],
+            book["book_id"]
+        );
+        db.db.execute(
+            "DELETE FROM books WHERE id=?",
+            params![num(&book, "book_id", 0)],
+        )?;
+        assert!(db.call("source_zlibrary", &rows)?["items"][0]["book_id"].is_null());
+        assert!(
+            Library::at(dir.path().into(), false)?
+                .import_zlibrary_edition(&remote, b"no", "text/plain")
+                .is_err()
         );
         Ok(())
     }

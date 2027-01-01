@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowUpRight,
+  UserRound,
   BookOpen,
   ChevronDown,
   Download,
@@ -11,20 +11,23 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import { api, choose, openWeb, type Data } from "./api";
-import Sources, { type Entry, type Source, type Trial } from "./Sources";
+import { api, choose, type Data } from "./api";
+import Sources, { type Source, type Trial } from "./Sources";
+import {
+  catalog,
+  fields,
+  type Edition,
+  type Field,
+  type Filters,
+  type Group,
+} from "./catalog";
 import "./online.css";
 
 type Site = { site: string; enabled: boolean };
-type Edition = Entry & {
-  format?: string;
-  size?: string;
-  year?: string;
-  language?: string;
-  publisher?: string;
-  isbn?: string;
+type Account = {
+  status: "signed" | "guest" | "saved" | "unknown";
+  persistent: boolean;
 };
-type Group = { source: Source; items?: Edition[]; error?: string };
 type Transfer = {
   id: string;
   name: string;
@@ -83,6 +86,38 @@ function SiteSettings({
   manage: () => void;
   sources: Source[];
 }) {
+  const [account, setAccount] = useState<Account>();
+  const [confirm, ask] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setAccount(undefined);
+    ask(false);
+    if (site.enabled)
+      api("source_zlibrary", { action: "status", site: site.site })
+        .then((result) => {
+          if (active) setAccount(result as Account);
+        })
+        .catch(() => {
+          /* Stateless HTTP platforms have no WebKit session. */
+        });
+    return () => {
+      active = false;
+    };
+  }, [site.site, site.enabled]);
+  async function session(action: "account" | "logout") {
+    fail("");
+    wait(true);
+    ask(false);
+    try {
+      setAccount(
+        (await api("source_zlibrary", { action, site: site.site })) as Account,
+      );
+    } catch (e) {
+      fail(String(e));
+    } finally {
+      wait(false);
+    }
+  }
   const [draft, edit] = useState(site.site);
   const [error, fail] = useState("");
   const [busy, wait] = useState(false);
@@ -154,10 +189,59 @@ function SiteSettings({
             </button>
           </form>
           {error && <p role="alert">{error}</p>}
-          <small>
-            只填写你信任的公开域名。登录和验证在浏览器里完成，Lumen
-            不保存站点密码或 Cookie。
-          </small>
+          {account && site.enabled && (
+            <div className="site-account row flex-wrap">
+              <UserRound />
+              <div className="grow">
+                <span>
+                  {confirm
+                    ? "清除此站点在 Lumen 中的登录数据？"
+                    : account.status === "signed"
+                      ? "已登录"
+                      : account.status === "guest"
+                        ? "未登录"
+                        : account.status === "saved"
+                          ? "上次已登录"
+                          : "Z-Library 账号"}
+                </span>
+                {!confirm && !account.persistent && (
+                  <small>登录仅在本次使用期间有效</small>
+                )}
+              </div>
+              {confirm ? (
+                <>
+                  <button disabled={busy} onClick={() => ask(false)}>
+                    取消
+                  </button>
+                  <button disabled={busy} onClick={() => session("logout")}>
+                    确认退出
+                  </button>
+                </>
+              ) : (
+                <>
+                  {account.status !== "guest" && (
+                    <button
+                      disabled={busy || draft !== site.site}
+                      onClick={() => ask(true)}
+                    >
+                      {account.status === "signed" || account.status === "saved"
+                        ? "退出登录"
+                        : "清除登录数据"}
+                    </button>
+                  )}
+                  <button
+                    className="account-login"
+                    disabled={busy || draft !== site.site}
+                    onClick={() => session("account")}
+                  >
+                    {account.status === "signed" || account.status === "saved"
+                      ? "管理账号"
+                      : "登录账号"}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </section>
       <h4>自定义书源</h4>
@@ -205,11 +289,18 @@ export default function Online({
   const [term, searched] = useState("");
   const [selected, setSelected] = useState<string[]>([Z]);
   const [filter, filterBy] = useState("");
+  const [provider, selectProvider] = useState("");
+  const [filters, apply] = useState<Filters>({});
+  function scope(id: string) {
+    selectProvider(id);
+    apply({});
+  }
   const [groups, show] = useState<Group[]>([]);
   const [trial, preview] = useState<Trial>();
   const ticket = useRef(0);
   function reset() {
     ++ticket.current;
+    scope("");
     show([]);
     searched("");
     filterBy("");
@@ -300,50 +391,43 @@ export default function Online({
       </label>
     );
   };
-  async function browser(keyword: string) {
-    if (!site?.enabled) return;
-    const r = await api("source_zlibrary", {
-      action: "link",
-      site: site.site,
-      keyword,
-    });
-    await openWeb(r.url);
-  }
   function search() {
     const keyword = query.trim();
     if (!canSearch) return;
     const turn = ++ticket.current;
     searched(keyword);
+    scope("");
     show(active.map((source) => ({ source })));
-    for (const source of active) {
-      const complete = (patch: Partial<Group>) => {
-        if (ticket.current === turn)
-          show((old) =>
-            old.map((g) =>
-              g.source.id === source.id ? { source, ...patch } : g,
-            ),
-          );
-      };
-      const work =
-        source.id === Z
-          ? api("source_zlibrary", {
-              action: "search",
-              keyword,
-              site: site?.site,
-            })
-          : api("source_query", { action: "search", keyword, id: source.id });
-      work
-        .then((r) => complete({ items: r.items }))
-        .catch((e) => complete({ error: String(e) }));
-    }
+    for (const source of active) querySource(source, keyword, turn);
+  }
+  function querySource(source: Source, keyword: string, turn: number) {
+    const complete = (patch: Partial<Group>) => {
+      if (ticket.current === turn)
+        show((old) =>
+          old.map((g) =>
+            g.source.id === source.id ? { source, ...patch } : g,
+          ),
+        );
+    };
+    complete({});
+    const work =
+      source.id === Z
+        ? api("source_zlibrary", {
+            action: "search",
+            keyword,
+            site: site?.site,
+          })
+        : api("source_query", { action: "search", keyword, id: source.id });
+    work
+      .then((r) => complete({ items: r.items }))
+      .catch((e) => complete({ error: String(e) }));
   }
   function receive() {
     switchTo("下载管理");
     downloads.pick();
   }
-  function openButton(transfer?: Transfer) {
-    const local =
-      transfer?.bookId && books.find((b) => b.book_id === transfer.bookId);
+  function openButton(id?: number) {
+    const local = id && books.find((b) => b.book_id === id);
     return local ? (
       <button className="primary" onClick={() => read(local)}>
         <BookOpen />
@@ -351,88 +435,73 @@ export default function Online({
       </button>
     ) : null;
   }
-  function result(source: Source, b: Edition, i: number) {
-    if (source.id !== Z)
-      return (
-        <button
-          key={i}
-          className="online-trial"
-          onClick={() => preview({ source, book: b })}
-        >
-          <span>
-            {b.name}
-            <small>{b.author}</small>
-          </span>
-          <span className="grow" />
-          <BookOpen />
-          目录与试读
-        </button>
-      );
+  const { rows, options } = catalog(groups, provider, filters);
+  const waiting = groups.some(
+    (g) => (!provider || g.source.id === provider) && !g.items && !g.error,
+  );
+  const filtered = Object.values(filters).some(Boolean);
+  function versionAction(source: Source, b: Edition) {
     const row = downloads.rows.find((r) => r.id === b.url);
     const supported = b.format === "EPUB" || b.format === "TXT";
+    return source.id !== Z ? (
+      <button
+        className="online-trial"
+        onClick={() => preview({ source, book: b })}
+      >
+        <BookOpen />
+        目录与试读
+      </button>
+    ) : (
+      openButton(row?.bookId || b.book_id) ||
+        (supported ? (
+          <button
+            className="primary"
+            disabled={!!count}
+            onClick={() =>
+              downloads.add(b.url, b.name, () =>
+                api("source_zlibrary", {
+                  action: "download",
+                  site: site?.site,
+                  url: b.url,
+                  name: b.name,
+                  format: b.format,
+                }),
+              )
+            }
+          >
+            <Download />
+            {row && pending(row)
+              ? "正在入库…"
+              : row?.error
+                ? "重试"
+                : "下载并入库"}
+          </button>
+        ) : (
+          <small>暂不支持此格式</small>
+        ))
+    );
+  }
+  function edition(source: Source, b: Edition, i: number, multiple: boolean) {
+    const row = downloads.rows.find((r) => r.id === b.url);
     return (
-      <details className="online-edition" key={b.url}>
-        <summary>
-          <span className="online-spine" aria-hidden="true">
-            {b.format || "书"}
-          </span>
-          <span className="grow min-w-0">
-            <strong>{b.name}</strong>
+      <div className="edition-row" key={source.id + "-" + i}>
+        <div className="grow min-w-0">
+          <div className="row flex-wrap">
+            <span className="edition-source">{source.name}</span>
+            {b.format && <b>{b.format}</b>}
+            {[b.language, b.size].filter(Boolean).join(" · ")}
+          </div>
+          {(b.publisher || b.year || b.isbn) && (
             <small>
-              {[b.author, b.year, b.language, b.size]
+              {[b.publisher, b.year, b.isbn && "ISBN " + b.isbn]
                 .filter(Boolean)
                 .join(" · ")}
             </small>
-          </span>
-          <ChevronDown />
-        </summary>
-        <div>
-          {(b.publisher || b.isbn) && (
-            <p>
-              {[b.publisher, b.isbn && "ISBN " + b.isbn]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
           )}
-          <small>
-            {supported
-              ? "请确认你有权获取这本书。直接入库仅支持同站公开文件，最大 64 MiB。"
-              : "这个版本暂不支持直接入库，可在站点查看其他格式。"}
-          </small>
-          {row?.error && <p role="alert">{row.error}</p>}
-          <div className="row flex-wrap">
-            <button onClick={() => openWeb(b.url)}>
-              站点详情
-              <ArrowUpRight />
-            </button>
-            {openButton(row) ||
-              (supported && (
-                <button
-                  className="primary"
-                  disabled={!!count}
-                  onClick={() =>
-                    downloads.add(b.url, b.name, () =>
-                      api("source_zlibrary", {
-                        action: "download",
-                        site: site?.site,
-                        url: b.url,
-                        name: b.name,
-                        format: b.format,
-                      }),
-                    )
-                  }
-                >
-                  <Download />
-                  {row && pending(row)
-                    ? "正在入库…"
-                    : row?.error
-                      ? "重试"
-                      : "下载并入库"}
-                </button>
-              ))}
-          </div>
+          {multiple && row?.error && <p role="alert">{row.error}</p>}
         </div>
-      </details>
+        {multiple && versionAction(source, b)}
+      </div>
     );
   }
   return (
@@ -509,7 +578,7 @@ export default function Online({
                         : "已入库")}
                 </small>
               </div>
-              {openButton(row)}
+              {openButton(row.bookId)}
             </div>
           ))}
         </>
@@ -574,65 +643,162 @@ export default function Online({
                 <FileJson />
                 导入与管理文字书源
               </button>
-              <p className="online-help">
-                点击搜索后，关键词只会发送给勾选的站点。
-              </p>
-              {site.enabled && selected.includes(Z) && (
-                <button className="online-link" onClick={() => browser(query)}>
-                  在浏览器{query.trim() ? "搜索" : "打开"} Z-Library
-                  <ArrowUpRight />
-                </button>
-              )}
             </section>
           ) : (
             <>
               <div className="row online-query">
                 <span className="grow">
-                  “{term}” · {groups.length} 个书源
+                  “{term}” · {rows.length} 本{waiting ? " · 正在搜索…" : ""}
                 </span>
                 <button onClick={reset}>
                   <X />
                   更改范围
                 </button>
               </div>
-              {groups.map(({ source, error, items }) => (
-                <section className="online-results" key={source.id}>
-                  <div className="row flex-wrap">
-                    <strong>{source.name}</strong>
-                    <small>{source.host}</small>
-                    <span className="grow" />
-                    {source.id === Z && (
+              <section className="online-results">
+                <div className="row flex-wrap result-filters">
+                  {groups.length > 1 && (
+                    <div className="row flex-wrap source-tabs">
                       <button
-                        className="online-link"
-                        onClick={() => browser(term)}
+                        aria-pressed={!provider}
+                        onClick={() => scope("")}
                       >
-                        在浏览器继续
-                        <ArrowUpRight />
+                        全部
                       </button>
-                    )}
-                  </div>
-                  <div role="status">
-                    {error ||
-                      (!items
-                        ? "正在搜索…"
-                        : !items.length
-                          ? "未找到相关图书"
-                          : "")}
-                  </div>
-                  {items?.map((b, i) => result(source, b, i))}
-                  {source.id === Z && (
-                    <div className="row flex-wrap online-receive">
-                      <small className="grow">
-                        需要登录或验证时，可在浏览器下载后拖入窗口。
-                      </small>
-                      <button onClick={receive}>
-                        <Import />
-                        导入已下载的书
-                      </button>
+                      {groups.map(({ source, items, error }) => (
+                        <button
+                          key={source.id}
+                          title={source.host}
+                          aria-pressed={provider === source.id}
+                          onClick={() => scope(source.id)}
+                        >
+                          {source.name}{" "}
+                          <small>{items?.length ?? (error ? "!" : "…")}</small>
+                        </button>
+                      ))}
                     </div>
                   )}
-                </section>
-              ))}
+                  <span className="grow" />
+                  {(Object.keys(fields) as Field[]).map(
+                    (key) =>
+                      options[key].size > 0 && (
+                        <select
+                          key={key}
+                          aria-label={fields[key]}
+                          value={filters[key] || ""}
+                          onChange={(e) =>
+                            apply({ ...filters, [key]: e.target.value })
+                          }
+                        >
+                          <option value="">全部{fields[key]}</option>
+                          {[...options[key]].sort().map((value) => (
+                            <option key={value}>{value}</option>
+                          ))}
+                        </select>
+                      ),
+                  )}
+                  {filtered && (
+                    <button onClick={() => apply({})}>清空筛选</button>
+                  )}
+                </div>
+                {groups.map(
+                  ({ source, error }) =>
+                    error &&
+                    (!provider || source.id === provider) && (
+                      <div
+                        className="row flex-wrap result-error"
+                        key={source.id}
+                        role="status"
+                      >
+                        <strong>{source.name}</strong>
+                        <span className="grow">{error}</span>
+                        <button
+                          onClick={() =>
+                            querySource(source, term, ticket.current)
+                          }
+                        >
+                          重试
+                        </button>
+                        <button onClick={() => switchTo("书源管理")}>
+                          书源管理
+                        </button>
+                      </div>
+                    ),
+                )}
+                {!rows.length &&
+                  !waiting &&
+                  (filtered ||
+                    groups.some(
+                      (g) => (!provider || g.source.id === provider) && g.items,
+                    )) && (
+                    <div role="status">
+                      {filtered ? "没有符合筛选条件的版本" : "未找到相关图书"}
+                    </div>
+                  )}
+                {rows.map(([key, versions]) => {
+                  const { book: b, source } = versions[0];
+                  const multiple = versions.length > 1;
+                  const cover = versions.find((v) => v.book.thumbnail)?.book
+                    .thumbnail;
+                  const failure = downloads.rows.find(
+                    (r) => r.id === b.url,
+                  )?.error;
+                  const tags = [
+                    ...new Set(versions.map((v) => v.book.format || "试读")),
+                  ];
+                  const names = [
+                    ...new Set(versions.map((v) => v.source.name)),
+                  ];
+                  return (
+                    <article key={key} className="online-book">
+                      <div className="row">
+                        {cover ? (
+                          <img className="online-spine" src={cover} alt="" />
+                        ) : (
+                          <span className="online-spine" aria-hidden="true">
+                            {tags.length === 1 ? tags[0] : <BookOpen />}
+                          </span>
+                        )}
+                        <div className="grow min-w-0">
+                          <strong>{b.name}</strong>
+                          <small>
+                            {[b.author, !multiple && b.year]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </small>
+                          <small>
+                            {[
+                              names.join("、"),
+                              !multiple && b.language,
+                              tags.join(" / "),
+                              !multiple && b.size,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </small>
+                        </div>
+                        {!multiple && versionAction(source, b)}
+                      </div>
+                      {!multiple && failure && <p role="alert">{failure}</p>}
+                      {(multiple || b.publisher || b.isbn) && (
+                        <details className="online-edition">
+                          <summary>
+                            {multiple
+                              ? versions.length + " 个版本"
+                              : "出版信息"}{" "}
+                            <ChevronDown />
+                          </summary>
+                          <div>
+                            {versions.map(({ source, book }, i) =>
+                              edition(source, book, i, multiple),
+                            )}
+                          </div>
+                        </details>
+                      )}
+                    </article>
+                  );
+                })}
+              </section>
             </>
           )}
         </>
