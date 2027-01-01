@@ -9,9 +9,9 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import { Data, defaults, fonts, fontWeights, themes } from "./api";
+import { Data, defaults, fonts, fontWeights, readerColors } from "./api";
 import { minSize, maxSize } from "./zoom";
-import "./settings.css";
+import Palette from "./Palette";
 
 const labels: Record<string, string> = {
   "LXGW WenKai": "霞鹜文楷",
@@ -200,13 +200,6 @@ const ranges: Record<string, [string, number, number, number]> = {
   margin: ["边距", 8, 120, 2],
   indent: ["缩进", 0, 4, 1],
 };
-const themesCN: Record<string, string> = {
-  light: "白色",
-  paper: "暖纸",
-  sage: "浅绿",
-  dark: "深色",
-  oled: "纯黑",
-};
 const modes = ["scroll", "page", "double"];
 
 export default function ReaderSettings({
@@ -255,15 +248,13 @@ export default function ReaderSettings({
       </label>
     );
   };
-  const ink = prefs.color || themes[prefs.theme][1];
-  const paper = prefs.background || themes[prefs.theme][0];
+  const { paper, ink } = readerColors(prefs);
   return (
     <section
       className="reader-settings"
       id="reader-settings"
       role="dialog"
       aria-label="阅读排版"
-      data-paper={prefs.theme}
       onKeyDown={(e) => {
         if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
         e.preventDefault();
@@ -409,31 +400,27 @@ export default function ReaderSettings({
               </>
             )}
           </div>
-          <div className="settings-palette">
-            {Object.entries(themes).map(([k, [bg, fg]]) => (
-              <button
-                key={k}
-                title={themesCN[k]}
-                style={{ background: bg, color: fg }}
-                aria-pressed={
-                  prefs.theme === k && !prefs.background && !prefs.color
-                }
-                onClick={() => {
-                  change({ theme: k, background: "", color: "" });
-                  setCustom(false);
-                }}
-              >
-                文
-              </button>
-            ))}
+          <div className="row justify-between palette-heading">
+            阅读配色
             <button
               title="自定义颜色"
               aria-expanded={custom}
+              className={
+                custom || prefs.color || prefs.background ? "active" : ""
+              }
               onClick={() => setCustom(!custom)}
             >
               <SlidersHorizontal />
+              自定义
             </button>
           </div>
+          <Palette
+            selected={prefs.background || prefs.color ? undefined : prefs.theme}
+            choose={(theme) => {
+              change({ theme, background: "", color: "" });
+              setCustom(false);
+            }}
+          />
           {custom && (
             <div className="custom-colors">
               <label>

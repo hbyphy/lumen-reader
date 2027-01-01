@@ -1,5 +1,5 @@
 import { zoomKey } from "./zoom";
-import { isNoteMarker } from "./Footnote";
+import { isNoteMarker } from "./endnotes";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUpRight, X, ZoomIn, ZoomOut } from "lucide-react";
 import { api, Data, openWeb } from "./api";
@@ -129,6 +129,7 @@ export function richLine(
   layout: Part[],
   highlights: Data[],
   activate: Action,
+  endnote = false,
 ) {
   const chars = Array.from(text);
   const end = start + chars.length;
@@ -166,7 +167,15 @@ export function richLine(
           .trim()
       : "";
     // Many older Chinese EPUBs use ordinary anchors with numbered labels.
-    if (
+    const backlink =
+      endnote &&
+      (link?.kind === "note" || link?.kind === "link") &&
+      link.start === start &&
+      link.target != null &&
+      link.target < start;
+    if (backlink && link) {
+      link = { ...link, kind: "link" };
+    } else if (
       link?.kind === "link" &&
       (isNoteMarker(marker) ||
         (active.some((p) => p.kind === "sup") &&
@@ -219,7 +228,12 @@ export function richLine(
             title={link.kind === "note" ? undefined : title}
             aria-haspopup={link.kind === "note" ? "dialog" : undefined}
             className={
-              "epub-anchor" + (link.kind === "note" ? " note-ref" : "")
+              "epub-anchor" +
+              (backlink
+                ? " note-back"
+                : link.kind === "note"
+                  ? " note-ref"
+                  : "")
             }
             onClick={(e) => {
               e.preventDefault();

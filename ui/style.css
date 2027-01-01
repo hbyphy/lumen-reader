@@ -225,7 +225,10 @@ h3 {
 }
 .gridbooks {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(139px, 1fr));
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(var(--cover-width, 139px), 1fr)
+  );
   column-gap: clamp(24px, 3.1vw, 52px);
   row-gap: 34px;
 }
@@ -1205,11 +1208,21 @@ h3 .epub-subheading {
 .reader[data-dark] {
   --reference: #a6caff;
 }
+.reader article .notes-start {
+  border-top: 1px solid color-mix(in srgb, currentColor 48%, transparent);
+  padding-top: 0.6em;
+}
+.reader article .note-back .epub-sup {
+  font-size: inherit;
+  vertical-align: baseline;
+}
+.reader article .note-back,
 .reader article .note-ref {
   color: var(--reference);
   text-decoration: none;
   white-space: nowrap;
 }
+.reader article .note-back:hover,
 .reader article .note-ref:hover,
 .reader article .showing-note {
   text-decoration: underline;

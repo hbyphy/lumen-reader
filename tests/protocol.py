@@ -135,6 +135,9 @@ assert len(links) == 5 and rich["content"][links[0]["target"] :].startswith("航
 assert rich["content"][links[1]["target"] :].startswith("从海湾绕到")
 footnote = next(p for p in rich["layout"] if p["kind"] == "note")
 assert rich["content"][footnote["target"] :].startswith("〔1〕灯塔")
+for kind in ["separator", "endnote"]:
+    boundary = next(p for p in rich["layout"] if p["kind"] == kind)
+    assert boundary["start"] == boundary["end"] == footnote["target"]
 external = [p["url"] for p in rich["layout"] if p["kind"] == "external"]
 assert external == ["https://example.org/chart"]
 images = [p for p in rich["layout"] if p["kind"] == "image"]
@@ -146,6 +149,9 @@ for image in images:
     )
 for style in ("curl", "slide", "fade", "none"):
     assert call("set_reader_preferences", turn=style)["preferences"]["turn"] == style
+themes = json.loads(pathlib.Path("ui/themes.json").read_text())
+for theme in themes:
+    assert call("set_reader_preferences", theme=theme)["preferences"]["theme"] == theme
 assert rpc(
     "tools/call", dict(name="set_reader_preferences", arguments=dict(turn="bad"))
 )["isError"]

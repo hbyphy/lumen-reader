@@ -222,11 +222,35 @@ fn parse_html(path: &str, html: &Html, legacy: bool) -> Section {
             continue;
         }
         if block(name)
-            || (!legacy && matches!(name, "figure" | "figcaption" | "aside" | "h5" | "h6"))
+            || (!legacy && matches!(name, "figure" | "figcaption" | "aside" | "h5" | "h6" | "hr"))
         {
             sec.body.push('\n');
         }
         let at = sec.body.len();
+        // Point at the following normalized line without adding a character to the book.
+        if !legacy {
+            let kind = if name == "hr" {
+                Some("separator")
+            } else {
+                [el.attr("epub:type"), el.attr("role")]
+                    .into_iter()
+                    .flatten()
+                    .flat_map(str::split_whitespace)
+                    .find_map(|v| match v.strip_prefix("doc-").unwrap_or(v) {
+                        "appendix" | "endnotes" | "footnotes" | "rearnotes" => Some("separator"),
+                        "footnote" | "endnote" | "rearnote" => Some("endnote"),
+                        _ => None,
+                    })
+            };
+            if let Some(kind) = kind {
+                sec.parts.push(Part {
+                    start: at,
+                    end: at,
+                    kind,
+                    ..Part::default()
+                });
+            }
+        }
         for id in [el.attr("id"), el.attr("name")]
             .into_iter()
             .flatten()
@@ -490,7 +514,10 @@ pub(super) fn parse<R: Read + Seek>(index: &mut Index, file: R, legacy: bool) ->
                 p.destination.clear();
             }
             p.start = p.start.min(index.offset.saturating_sub(1).max(0) as usize);
-        } else if p.start >= p.end && !(legacy && matches!(p.kind, "link" | "note" | "external")) {
+        } else if p.start >= p.end
+            && !matches!(p.kind, "separator" | "endnote")
+            && !(legacy && matches!(p.kind, "link" | "note" | "external"))
+        {
             continue;
         }
         stmt.execute(params![

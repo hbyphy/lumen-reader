@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import palette from "./themes.json";
 export const win = getCurrentWindow();
 export type Data = Record<string, any>;
 export const api = (op: string, args: Data = {}) =>
@@ -26,7 +27,6 @@ export const statuses: Record<string, string> = {
 export const defaults: Data = {
   mode: "scroll",
   turn: "curl",
-  immersive: false,
   font: "Songti SC",
   size: 21,
   weight: 400,
@@ -38,13 +38,20 @@ export const defaults: Data = {
   margin: 42,
   theme: "paper",
 };
-export const themes: Record<string, string[]> = {
-  light: ["#ffffff", "#282825"],
-  paper: ["#f9f5eb", "#39332a"],
-  sage: ["#e5efdf", "#2b3929"],
-  dark: ["#222629", "#ced2d1"],
-  oled: ["#000000", "#c2c2c2"],
-};
+export const themes: Record<string, typeof palette.paper> = palette;
+export function readerColors(prefs: Data) {
+  const theme = themes[prefs.theme] ?? themes.paper;
+  return {
+    paper: (prefs.background || theme.paper) as string,
+    ink: (prefs.color || theme.ink) as string,
+  };
+}
+export function isDark(paper: string) {
+  const [r, g, b] = (paper.match(/[\da-f]{2}/gi) || []).map((v) =>
+    parseInt(v, 16),
+  );
+  return r * 0.3 + g * 0.6 + b * 0.1 < 125;
+}
 export const controls = (hidden: boolean) =>
   invoke("window_controls", { hidden });
 export const openWeb = (url: string) => invoke("open_web", { url });

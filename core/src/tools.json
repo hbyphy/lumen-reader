@@ -2531,14 +2531,24 @@
             },
             "theme": {
               "type": "string",
-              "description": "主题",
+              "description": "阅读配色，light（白色）、paper（暖纸）、sepia（旧书）、tea（茶笺）、blush（桃粉）、sage（浅绿）、jade（青瓷）、mist（雾蓝）、lilac（丁香）、silver（银灰）、cocoa（暮棕）、pine（松墨）、midnight（夜航）、dark（深色）、oled（纯黑）",
               "examples": [
                 "paper"
               ],
               "enum": [
                 "light",
                 "paper",
+                "sepia",
+                "tea",
+                "blush",
                 "sage",
+                "jade",
+                "mist",
+                "lilac",
+                "silver",
+                "cocoa",
+                "pine",
+                "midnight",
                 "dark",
                 "oled"
               ]
@@ -2702,14 +2712,24 @@
         },
         "theme": {
           "type": "string",
-          "description": "主题",
+          "description": "阅读配色，light（白色）、paper（暖纸）、sepia（旧书）、tea（茶笺）、blush（桃粉）、sage（浅绿）、jade（青瓷）、mist（雾蓝）、lilac（丁香）、silver（银灰）、cocoa（暮棕）、pine（松墨）、midnight（夜航）、dark（深色）、oled（纯黑）",
           "examples": [
             "paper"
           ],
           "enum": [
             "light",
             "paper",
+            "sepia",
+            "tea",
+            "blush",
             "sage",
+            "jade",
+            "mist",
+            "lilac",
+            "silver",
+            "cocoa",
+            "pine",
+            "midnight",
             "dark",
             "oled"
           ]
@@ -2876,14 +2896,24 @@
             },
             "theme": {
               "type": "string",
-              "description": "主题",
+              "description": "阅读配色，light（白色）、paper（暖纸）、sepia（旧书）、tea（茶笺）、blush（桃粉）、sage（浅绿）、jade（青瓷）、mist（雾蓝）、lilac（丁香）、silver（银灰）、cocoa（暮棕）、pine（松墨）、midnight（夜航）、dark（深色）、oled（纯黑）",
               "examples": [
                 "paper"
               ],
               "enum": [
                 "light",
                 "paper",
+                "sepia",
+                "tea",
+                "blush",
                 "sage",
+                "jade",
+                "mist",
+                "lilac",
+                "silver",
+                "cocoa",
+                "pine",
+                "midnight",
                 "dark",
                 "oled"
               ]

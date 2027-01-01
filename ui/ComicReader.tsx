@@ -116,6 +116,8 @@ export default function ComicReader({
   pos,
   pages,
   view,
+  quiet,
+  hide,
   close,
   onText,
 }: {
@@ -123,6 +125,8 @@ export default function ComicReader({
   pos: number;
   pages: ComicPage[];
   view: Data;
+  quiet: boolean;
+  hide: React.Dispatch<React.SetStateAction<boolean>>;
   close: () => void;
   onText?: (pos: number, view: Data) => void;
 }) {
@@ -139,7 +143,6 @@ export default function ComicReader({
   const [zoom, scale] = useState(1);
   const zoomLevel = useRef(zoom);
   zoomLevel.current = zoom;
-  const [quiet, hide] = useState(false);
   const [index, focus] = useState(() =>
     at(
       pages.map((p) => p.start),
@@ -243,11 +246,8 @@ export default function ComicReader({
       el.scrollTop = (totalHeight - h) / 2;
     }
   }, [w, h, mode, zoom, strip ? null : group]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     controls(quiet);
-    return () => {
-      if (quiet) controls(false);
-    };
   }, [quiet]);
 
   const mark = () => ({

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { api, Data } from "./api";
+import { useEffect, useState, useLayoutEffect } from "react";
+import { api, Data, controls, readerColors } from "./api";
 import Reader from "./Reader";
 import ComicReader, { ComicPage } from "./ComicReader";
 
@@ -8,33 +8,66 @@ export default function ReadingView({
   book,
   close,
   rev,
+  openImmersive,
 }: {
+  openImmersive: boolean;
   book: Data;
   close: () => void;
   rev: number;
 }) {
   const [state, set] = useState<Manifest>();
+  const [initialPrefs, setInitialPrefs] = useState<Data>();
+  const [hidden, hide] = useState(openImmersive);
   const [pos, move] = useState(book.pos);
   const [failure, fail] = useState("");
   const archive = book.format === "cbz",
     epub = book.format === "epub";
+  const loading = !initialPrefs || ((epub || archive) && !state && !failure);
+  const unavailable = archive && !loading && !state?.pages.length;
+  useLayoutEffect(() => {
+    if (loading || unavailable) controls(loading && openImmersive);
+  }, [loading, unavailable, openImmersive]);
+  useLayoutEffect(() => {
+    return () => {
+      controls(false);
+    };
+  }, []);
   useEffect(() => {
-    if (!archive && !epub) return;
     let active = true;
-    api("get_comic_pages", { book_id: book.book_id })
+    api("get_reader_preferences")
       .then((r) => {
-        if (active) set(r as Manifest);
+        if (active) setInitialPrefs(r.preferences ?? {});
       })
-      .catch((error) => {
-        if (active) fail(String(error));
+      .catch(() => {
+        if (active) setInitialPrefs({});
       });
+    if (archive || epub)
+      api("get_comic_pages", { book_id: book.book_id })
+        .then((r) => {
+          if (active) set(r as Manifest);
+        })
+        .catch((error) => {
+          if (active) fail(String(error));
+        });
     return () => {
       active = false;
     };
   }, [book.book_id, archive, epub]);
-  if ((epub || archive) && !state && !failure)
-    return <main className="comic-loading">正在打开…</main>;
-  if (archive && !state?.pages.length)
+  if (loading)
+    return (
+      <main
+        aria-busy="true"
+        aria-label="正在打开图书"
+        style={{
+          background: archive
+            ? "#17191b"
+            : initialPrefs
+              ? readerColors(initialPrefs).paper
+              : undefined,
+        }}
+      />
+    );
+  if (unavailable)
     return (
       <main className="comic-loading">
         {failure || "没有可读图片"}
@@ -54,6 +87,8 @@ export default function ReadingView({
     return (
       <ComicReader
         book={book}
+        quiet={hidden}
+        hide={hide}
         pos={pos}
         pages={state.pages}
         view={state.view || {}}
@@ -64,10 +99,18 @@ export default function ReadingView({
   return (
     <Reader
       book={{ ...book, pos }}
+      hidden={hidden}
+      hide={hide}
+      initialPrefs={initialPrefs}
       rev={rev}
       close={close}
       showImages={
-        state?.pages.length ? (position) => change(true, position) : undefined
+        state?.pages.length
+          ? (position, prefs) => {
+              setInitialPrefs(prefs);
+              change(true, position);
+            }
+          : undefined
       }
     />
   );

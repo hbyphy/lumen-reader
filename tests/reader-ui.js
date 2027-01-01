@@ -1,6 +1,8 @@
 // Run only in a generated development library.
 import { suggestedTitle, shortAuthor } from "../ui/bookTitle";
 import { pageTurn } from "../ui/pageTurn";
+import { api } from "../ui/api";
+import { noteGroups } from "../ui/endnotes";
 window.addEventListener("error", (e) => report(e.message));
 const find = (s) => document.querySelector(s);
 const pause = (t) => new Promise((r) => setTimeout(r, t));
@@ -13,8 +15,6 @@ async function run() {
     find(".shelf").innerText.includes("继续阅读")
   )
     throw Error("Unexpected library banner or missing generated book");
-  if (!getComputedStyle(find(".caption")).fontFamily.includes("LXGW WenKai"))
-    throw Error("Missing window font");
   async function until(check, message) {
     for (let i = 0; i < 75; i++) {
       if (check()) return;
@@ -23,6 +23,84 @@ async function run() {
     throw Error(message);
   }
   const artwork = () => find(card + " .cover img");
+  if (!sessionStorage.checkLibrary) {
+    if (!getComputedStyle(find(".caption")).fontFamily.includes("LXGW WenKai"))
+      throw Error("Missing window font");
+    find('[title="侧边栏"]').click();
+    find('[title="列表"]').click();
+    const menu = find(".heading select");
+    menu.value = "title";
+    menu.dispatchEvent(new Event("change", { bubbles: true }));
+    await pause(100);
+    find('[aria-label="书库设置"]').click();
+    await until(
+      () => find(".library-settings[open]"),
+      "Settings with collapsed sidebar",
+    );
+    find('[data-theme="mist"]').click();
+    find('[aria-label="界面字体"] button:last-child').click();
+    find('[aria-label="网格封面大小"] button:last-child').click();
+    find(".library-settings .primary").click();
+    for (let i = 0; i < 50; i++) {
+      await pause(50);
+      const saved = await api("get_library_preferences");
+      if (
+        saved?.covers === "large" &&
+        saved?.systemFont &&
+        saved?.theme === "mist"
+      )
+        break;
+    }
+    sessionStorage.checkLibrary = "1";
+    location.reload();
+    return new Promise(() => {});
+  }
+  delete sessionStorage.checkLibrary;
+  if (
+    find(".sidebar") ||
+    !find(".rows") ||
+    find(".heading select").value !== "title" ||
+    !find('.app[data-covers="large"]') ||
+    getComputedStyle(find(".caption")).fontFamily.includes("LXGW WenKai")
+  )
+    throw Error("Did not restore library state");
+  window.dispatchEvent(
+    new KeyboardEvent("keydown", { key: ",", metaKey: true, cancelable: true }),
+  );
+  await until(() => find(".library-settings[open]"), "Cmd comma in library");
+  if (
+    !find('[data-theme="mist"][aria-pressed=true]') ||
+    (await api("get_reader_preferences")).preferences?.theme === "mist"
+  )
+    throw Error("Library theme leaked into reading");
+  find('[title="恢复默认外观"]').click();
+  find('[data-theme="jade"]').click();
+  find(".library-settings .primary").click();
+  find('[title="侧边栏"]').click();
+  find('[title="网格"]').click();
+  await until(() => find(".sidebar") && find(".gridbooks"), "Restore grid");
+  const rules = noteGroups(
+    [
+      "正文[1]",
+      "",
+      "[1] 第一条",
+      "[2] 第二条",
+      "正文",
+      "附录一 年表",
+      "正文中的附录",
+      "注释",
+      "〔1〕译注",
+      "（1）列举",
+      "正文",
+      "[4] 另一条注",
+    ].map((t, start) => ({ t, start })),
+    [{ id: 1, start: 11, end: 14, kind: "link", target: 0 }],
+  );
+  if ([...rules.dividers].join() !== "2,5,7,11" || !rules.entries.has(11))
+    throw Error("Incorrect endnote group");
+  import.meta.hot?.send("test:result", {
+    text: "Restored sidebar, view, sort and independent library appearance after reload",
+  });
   await until(() => artwork()?.naturalWidth, "Missing test cover");
   const art = artwork();
   let frames = 0;
@@ -96,6 +174,9 @@ async function run() {
       () => find(".comic-page img")?.naturalWidth,
       "Comic did not open",
     );
+    if (!find(".comic.quiet") || !find(".comic header").inert)
+      throw Error("Comic toolbar visible on open");
+    await comicKey("i");
   };
   const press = async (s) => {
     const el = find(s);
@@ -234,8 +315,23 @@ async function run() {
     throw Error("Reset automatic label");
   find('[title="网格"]').click();
   await pause(150);
+  await api("set_reader_preferences", { immersive: false });
+  let toolbarFlashed = false;
+  const watch = new MutationObserver(() => {
+    if (find(".reader header:not([inert]), .reader footer:not([inert])"))
+      toolbarFlashed = true;
+  });
+  watch.observe(document.body, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ["inert"],
+  });
   find(card).click();
   await pause(600);
+  watch.disconnect();
+  if (toolbarFlashed || !find(".immersed") || !find(".reader header")?.inert)
+    throw Error("Reader did not start immersed");
   if (find(".reader-title button span")?.textContent !== name)
     throw Error("Reader label");
   if (find(".immersed")) await clickEarly();
@@ -322,6 +418,25 @@ async function run() {
   await key("0");
   if (fontSize() !== 21) throw Error("Cmd 0 failed");
   await key(",");
+  const samples = document.querySelectorAll(".reader-settings [data-theme]");
+  if (samples.length !== 15 || find(".library-settings"))
+    throw Error("Reader palettes");
+  const beforeColors = geometry();
+  for (const sample of samples) {
+    sample.click();
+    await pause(65);
+    const sheet = getComputedStyle(find(".reader"));
+    if (
+      sheet.backgroundColor !== sample.style.backgroundColor ||
+      sheet.color !== sample.style.color ||
+      sample.getAttribute("aria-pressed") !== "true"
+    )
+      throw Error("Theme " + sample.dataset.theme);
+    verify(beforeColors, "Theme moved text");
+  }
+  await press('[data-theme="paper"]');
+  if ((await api("get_library_preferences")).theme !== "jade")
+    throw Error("Reading theme leaked into library");
   await click(".font-choice");
   const input = find('[aria-label="搜索字体"]');
   const options = () =>
@@ -485,6 +600,8 @@ async function run() {
   );
   sample.click();
   await pause(1200);
+  requireState(true);
+  await key("i", {});
   await click(".navigation .seg button:nth-child(1)");
   const image = find(".epub-image img");
   if (!image || !image.naturalWidth) throw Error("No illustration");
@@ -505,6 +622,13 @@ async function run() {
   find("article").scrollTop = 38;
   await pause(300);
   const origin = geometry();
+  const rulesInBook = document.querySelectorAll("article .notes-start");
+  if (
+    rulesInBook.length !== 1 ||
+    !rulesInBook[0].textContent.includes("闪光间隔") ||
+    getComputedStyle(rulesInBook[0]).borderTopWidth !== "1px"
+  )
+    throw Error("EPUB note divider");
   await click(".epub-note");
   const bubble = find(".note-bubble").getBoundingClientRect();
   const reference = find(".epub-note").getBoundingClientRect();
@@ -537,6 +661,8 @@ async function run() {
     return bounds.bottom > frame.top && bounds.top < frame.bottom;
   }
   await click("dialog .primary");
+  find("article").dispatchEvent(new Event("scroll", { bubbles: true }));
+  await pause(80);
   if (!arrived("闪光间隔")) throw Error("Wrong note target");
   await click(".return-link");
   verify(origin, "Return to source");
@@ -555,7 +681,7 @@ async function run() {
   await click(".epub-image[title^='书中插图']");
   await click('dialog [title="打开图片链接"]');
   if (!arrived("最后一班船")) throw Error("Image link missing");
-  return "PASS · 24 shelf switches · book sources · local comics · footnotes · shelf titles · 23 geometry checks · typography · keyboard · 4 page effects · EPUB";
+  return "PASS · library restore · 15 themes · direct immersion · 24 shelf switches · book sources · local comics · footnotes · shelf titles · geometry · typography · keyboard · 4 page effects · EPUB";
 }
 run()
   .then((message) => report(message))

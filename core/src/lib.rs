@@ -485,6 +485,30 @@ impl Library {
                 }
                 Ok(json!({"book_id":b,"actor":actor,"start":self.pos(b,actor)?.min(max)}))
             }
+            "get_library_preferences" if self.human => {
+                let mut prefs = self.val("library_prefs");
+                let shelf = s(&prefs, "shelf");
+                // A category or smart shelf can be removed while the window is closed.
+                let missing = if let Some(name) = shelf.strip_prefix("s:") {
+                    !self
+                        .val("shelves")
+                        .as_array()
+                        .is_some_and(|items| items.iter().any(|item| item["name"] == name))
+                } else if let Some(category) = shelf.strip_prefix("c:") {
+                    !db.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM books WHERE category=?)",
+                        [category],
+                        |r| r.get::<_, bool>(0),
+                    )?
+                } else {
+                    false
+                };
+                if missing {
+                    prefs["shelf"] = json!("all");
+                }
+                Ok(prefs)
+            }
+            "set_library_preferences" if self.human => self.put("library_prefs", a),
             "get_reader_preferences" => Ok(json!({"preferences":self.val("prefs")})),
             "set_reader_preferences" => {
                 let mut prefs = self.val("prefs");

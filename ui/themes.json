@@ -1,0 +1,17 @@
+{
+  "light": { "name": "白色", "paper": "#ffffff", "ink": "#282825" },
+  "paper": { "name": "暖纸", "paper": "#f9f5eb", "ink": "#39332a" },
+  "sepia": { "name": "旧书", "paper": "#f1e8cf", "ink": "#5b4636" },
+  "tea": { "name": "茶笺", "paper": "#e1cba9", "ink": "#483423" },
+  "blush": { "name": "桃粉", "paper": "#f5e2df", "ink": "#503536" },
+  "sage": { "name": "浅绿", "paper": "#e5efdf", "ink": "#2b3929" },
+  "jade": { "name": "青瓷", "paper": "#cce5df", "ink": "#243e38" },
+  "mist": { "name": "雾蓝", "paper": "#dce9f3", "ink": "#293c51" },
+  "lilac": { "name": "丁香", "paper": "#e8e3f0", "ink": "#3d354c" },
+  "silver": { "name": "银灰", "paper": "#d8dad9", "ink": "#303535" },
+  "cocoa": { "name": "暮棕", "paper": "#392f2a", "ink": "#e5d4bc" },
+  "pine": { "name": "松墨", "paper": "#1d332e", "ink": "#c4dacf" },
+  "midnight": { "name": "夜航", "paper": "#182337", "ink": "#c1cde1" },
+  "dark": { "name": "深色", "paper": "#222629", "ink": "#ced2d1" },
+  "oled": { "name": "纯黑", "paper": "#000000", "ink": "#c2c2c2" }
+}

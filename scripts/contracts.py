@@ -95,12 +95,16 @@ month 2026-12 本地年月
 year 2026 本地年份""".splitlines():
     k, v, d = line.split(" ", 2)
     fields[k] = dict(type="string", description=d, examples=[v])
+themes = json.loads((root / "ui/themes.json").read_text())
+fields["theme"]["description"] = "阅读配色，" + "、".join(
+    f"{key}（{theme['name']}）" for key, theme in themes.items()
+)
 for k, v in dict(
     actor="human agent",
     status="unread reading finished paused",
     mode="scroll page double",
     turn="curl slide fade none",
-    theme="light paper sage dark oled",
+    theme=" ".join(themes),
     topic="characters relationships timeline worldbuilding narrative writing-style foreshadowing chapter-summaries dialogue pacing scenes density suspense comparison",
 ).items():
     fields[k]["enum"] = v.split()

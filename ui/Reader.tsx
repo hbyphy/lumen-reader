@@ -1,6 +1,7 @@
 import { bookTitle } from "./bookTitle";
 import { pageTurn, Turn } from "./pageTurn";
 import Footnote from "./Footnote";
+import { noteGroups } from "./endnotes";
 import { richLine, Detail, EpubDetail, Part } from "./Epub";
 import { flushSync } from "react-dom";
 import { useState, useEffect, useRef, useLayoutEffect, useMemo } from "react";
@@ -24,7 +25,15 @@ import {
   ChevronDown,
   Edit3,
 } from "lucide-react";
-import { controls, Data, api, win, defaults, themes } from "./api";
+import {
+  controls,
+  Data,
+  api,
+  win,
+  defaults,
+  readerColors,
+  isDark,
+} from "./api";
 import ReaderSettings, { fontStyle } from "./ReaderSettings";
 import { zoomKey, minSize, maxSize } from "./zoom";
 const length = (v: string) => Array.from(v).length;
@@ -33,15 +42,21 @@ export default function Reader({
   close,
   rev,
   showImages,
+  initialPrefs,
+  hidden,
+  hide,
 }: {
-  showImages?: (pos: number) => void;
+  initialPrefs: Data;
+  hidden: boolean;
+  hide: (hidden: boolean) => void;
+  showImages?: (pos: number, prefs: Data) => void;
   rev: number;
   book: Data;
   close: () => void;
 }) {
   const [left, L] = useState(false),
     [setting, S] = useState(false),
-    [prefs, P] = useState(defaults),
+    [prefs, P] = useState<Data>({ ...defaults, ...initialPrefs }),
     [toc, T] = useState<Data[]>([]),
     [chunk, C] = useState<Data>(),
     [pos, X] = useState(book.pos),
@@ -58,7 +73,6 @@ export default function Reader({
     [guard, G] = useState(book.guarded);
   const [seeking, seek] = useState<number>();
   const [detail, showDetail] = useState<Detail>();
-  const hidden = !!prefs.immersive;
   const [peek, setPeek] = useState(false);
   const quiet = hidden && !peek && !setting;
   const [feedback, setFeedback] = useState(false);
@@ -186,11 +200,8 @@ export default function Reader({
 
   const wheel = useRef({ last: 0, sum: 0, fired: false });
   const clickTimer = useRef<number>(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     controls(quiet);
-    return () => {
-      if (quiet) controls(false);
-    };
   }, [quiet]);
   function toggleSettings() {
     setFeedback(false);
@@ -202,7 +213,7 @@ export default function Reader({
     setHoverAt(undefined);
     S(false);
     dismissFloating();
-    change({ immersive: !hidden });
+    hide(!hidden);
   }
   function tap(e: React.MouseEvent<HTMLDivElement>) {
     if (
@@ -326,7 +337,15 @@ export default function Reader({
       (m) => m.kind === "highlight" && m.start < end && m.end > start,
     );
     if (!hits.length && !layout.length) return t;
-    return richLine(t, start, id, layout, hits, activate);
+    return richLine(
+      t,
+      start,
+      id,
+      layout,
+      hits,
+      activate,
+      notes.entries.has(start),
+    );
   }
   const chapters = () =>
     call("list_chapters", { limit: 50000 }).then((r) =>
@@ -415,9 +434,8 @@ export default function Reader({
   }
 
   useEffect(() => {
-    api("get_reader_preferences").then((r) => {
-      if (revision.current === 0) P({ ...defaults, ...r.preferences });
-    });
+    // Only a live CLI/MCP change should override this session's toolbar state.
+    let remoteImmersive = initialPrefs.immersive;
     chapters();
     jump(book.pos, !preview.current);
     const poll = setInterval(async () => {
@@ -425,6 +443,10 @@ export default function Reader({
       await preferenceQueue.current;
       const v = await api("get_reader_preferences");
       if (before !== revision.current) return;
+      if (v.preferences?.immersive !== remoteImmersive) {
+        remoteImmersive = v.preferences?.immersive;
+        hide(!!remoteImmersive);
+      }
       P((old) =>
         JSON.stringify(old) ===
         JSON.stringify({ ...defaults, ...v.preferences })
@@ -496,6 +518,10 @@ export default function Reader({
       }));
     });
   }, [chunk, toc]);
+  const notes = useMemo(
+    () => noteGroups(lines, chunk?.layout ?? []),
+    [lines, chunk],
+  );
   function elements() {
     return Array.from(
       ref.current?.querySelectorAll<HTMLElement>("[data-x]") || [],
@@ -567,11 +593,14 @@ export default function Reader({
       );
     else el.scrollTop = p.offsetTop;
   }
+  const aligned = useRef<{ top: number; left: number } | null>(null);
   // Toolbars and transient drawers never change the text viewport or its scroll anchor.
   useLayoutEffect(() => {
     motion.current?.stop(false);
     motion.current = null;
     align();
+    const el = ref.current;
+    aligned.current = el ? { top: el.scrollTop, left: el.scrollLeft } : null;
   }, [
     chunk,
     prefs.mode,
@@ -598,6 +627,14 @@ export default function Reader({
   function scroll() {
     const el = ref.current;
     if (!el || Date.now() < settle.current || !chunk) return;
+    // WebKit may deliver the scroll event after the jump has settled. A target
+    // near the end can be clamped to the last viewport without finishing the book.
+    if (
+      aligned.current?.top === el.scrollTop &&
+      aligned.current.left === el.scrollLeft
+    )
+      return;
+    aligned.current = null;
     const r = el.getBoundingClientRect();
     const p = elements().find((e) => {
       return Array.from(e.getClientRects()).some((box) =>
@@ -682,7 +719,7 @@ export default function Reader({
       to,
       prefs.turn,
       double,
-      prefs.background || paper,
+      background,
       (commit) => {
         motion.current = null;
         settle.current = commit ? 0 : Date.now() + 80;
@@ -860,16 +897,12 @@ export default function Reader({
       window.removeEventListener("keydown", f);
     };
   });
-  const [paper, ink] = themes[prefs.theme] || themes.paper;
-  const background: string = prefs.background || paper;
-  const [r, g, b] = (background.match(/[\da-f]{2}/gi) || []).map((v) =>
-    parseInt(v, 16),
-  );
+  const { paper: background, ink } = readerColors(prefs);
   return (
     <main
       className={"reader " + (hidden ? "immersed" : "")}
       data-occluded={occluded || undefined}
-      data-dark={r * 0.3 + g * 0.6 + b * 0.1 < 125 || undefined}
+      data-dark={isDark(background) || undefined}
       onClickCapture={(e) => {
         if (
           setting &&
@@ -879,10 +912,13 @@ export default function Reader({
         )
           S(false);
       }}
-      style={{
-        background,
-        color: prefs.color || ink,
-      }}
+      style={
+        {
+          background,
+          color: ink,
+          "--reader-paper": background,
+        } as React.CSSProperties
+      }
     >
       <div className="chrome top-chrome">
         <div
@@ -923,7 +959,10 @@ export default function Reader({
             </button>
           </div>
           {showImages && (
-            <button title="漫画阅读" onClick={() => showImages(cur.current)}>
+            <button
+              title="漫画阅读"
+              onClick={() => showImages(cur.current, prefs)}
+            >
               <Images />
             </button>
           )}
@@ -997,7 +1036,7 @@ export default function Reader({
             (left ? "shown " : "") +
             (pinnedLeft ? "pinned" : "")
           }
-          style={{ backgroundColor: prefs.background || paper }}
+          style={{ backgroundColor: background }}
         >
           <div className="row rail-title">
             <b className="grow">{search ? "书内搜索" : "章节目录"}</b>
@@ -1118,6 +1157,7 @@ export default function Reader({
                       data-x={start}
                       className={[
                         paged && title ? "chapter-start" : "",
+                        notes.dividers.has(start) ? "notes-start" : "",
                         target != null &&
                         target >= start &&
                         target <= start + length(t)
@@ -1255,7 +1295,7 @@ export default function Reader({
             (right ? "shown " : "") +
             (pinnedRight ? "pinned" : "")
           }
-          style={{ backgroundColor: prefs.background || paper }}
+          style={{ backgroundColor: background }}
         >
           <div className="row rail-title">
             <b className="grow">批注与分析</b>

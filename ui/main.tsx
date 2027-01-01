@@ -13,6 +13,7 @@ import {
   CheckCheck,
   Bookmark,
   PanelLeft,
+  Settings,
   Plus,
   Search,
   LayoutGrid,
@@ -40,6 +41,12 @@ import Cover, { forgetCover } from "./Cover";
 import { bookTitle, suggestedTitle, shortAuthor } from "./bookTitle";
 import Reader from "./ReadingView";
 import Sources from "./Sources";
+import LibrarySettings, {
+  libraryAppearance,
+  libraryPreferences,
+  useLibraryPreferences,
+  type LibraryPrefs,
+} from "./LibrarySettings";
 import "./style.css";
 const nav = [
   ["all", "全部图书", Library],
@@ -50,19 +57,19 @@ const nav = [
   ["finished", "已读", CheckCheck],
   ["paused", "搁置", Pause],
 ] as const;
-function App() {
+function App({ initial }: { initial: LibraryPrefs }) {
   const [books, set] = useState<Data[]>([]),
-    [key, go] = useState("all"),
-    [side, toggle] = useState(true),
-    [list, view] = useState(false),
+    [settings, showSettings] = useState(false),
     [q, filter] = useState(""),
     [reading, open] = useState<Data>(),
     [edit, show] = useState<Data>(),
     [picked, pick] = useState<number[]>([]),
     [multi, mode] = useState(false),
-    [sort, order] = useState("book_id"),
     [msg, note] = useState(""),
     [busy, wait] = useState(false);
+  const [library, changeLibrary] = useLibraryPreferences(initial, note);
+  const { side, list, sort, shelf: key } = library;
+  const go = (shelf: string) => changeLibrary({ shelf });
   const [sourcePaths, manageSources] = useState<string[]>();
   const [shelves, shelfList] = useState<Data[]>([]),
     [rule, shelfEdit] = useState<Data>(),
@@ -101,6 +108,7 @@ function App() {
       ) {
         sessionStorage.jump = e.jump.stamp;
         const b = await api("get_book", { book_id: e.jump.book_id });
+        showSettings(false);
         open({ ...b, pos: e.jump.start, preview: true });
       }
     };
@@ -203,7 +211,22 @@ function App() {
   }, [msg]);
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
-      if (document.querySelector(".source-dialog[open]")) return;
+      if (
+        document.querySelector(".source-dialog[open],.library-settings[open]")
+      )
+        return;
+      if (
+        !reading &&
+        e.metaKey &&
+        !e.altKey &&
+        !e.ctrlKey &&
+        e.key === "," &&
+        !e.isComposing
+      ) {
+        e.preventDefault();
+        if (!document.querySelector(".shade")) showSettings(true);
+        return;
+      }
       if (e.metaKey && e.key === "o") choose("file").then(imports);
       if (e.metaKey && e.key === "f") {
         e.preventDefault();
@@ -213,7 +236,7 @@ function App() {
     };
     window.addEventListener("keydown", f);
     return () => window.removeEventListener("keydown", f);
-  }, []);
+  }, [reading]);
   const match = (b: Data, k: string) =>
     k === "all" ||
     (k.startsWith("s:") && members?.key === k && members.ids.has(b.book_id)) ||
@@ -260,10 +283,11 @@ function App() {
     reset();
   };
   return (
-    <div className="app">
+    <div className="app" {...(reading ? {} : libraryAppearance(library))}>
       {reading ? (
         <Reader
           key={reading.book_id + "-" + reading.pos}
+          openImmersive={library.openImmersive}
           rev={rev}
           book={reading}
           close={() => {
@@ -377,8 +401,20 @@ function App() {
               data-tauri-drag-region=""
               style={{ paddingLeft: side ? 24 : 88 }}
             >
-              <button title="侧边栏" onClick={() => toggle(!side)}>
+              <button
+                title="侧边栏"
+                aria-expanded={side}
+                onClick={() => changeLibrary({ side: !side })}
+              >
                 <PanelLeft />
+              </button>
+              <button
+                title="书库设置 · ⌘,"
+                aria-label="书库设置"
+                aria-haspopup="dialog"
+                onClick={() => showSettings(true)}
+              >
+                <Settings />
               </button>
               <div className="grow h-full" data-tauri-drag-region="" />
               {!side && (
@@ -405,14 +441,14 @@ function App() {
                 <button
                   title="网格"
                   className={!list ? "on" : ""}
-                  onClick={() => view(false)}
+                  onClick={() => changeLibrary({ list: false })}
                 >
                   <LayoutGrid />
                 </button>
                 <button
                   title="列表"
                   className={list ? "on" : ""}
-                  onClick={() => view(true)}
+                  onClick={() => changeLibrary({ list: true })}
                 >
                   <List />
                 </button>
@@ -454,7 +490,9 @@ function App() {
                     {key !== "recent" && (
                       <select
                         value={sort}
-                        onChange={(e) => order(e.target.value)}
+                        onChange={(e) =>
+                          changeLibrary({ sort: e.target.value })
+                        }
                       >
                         <option value="book_id">添加时间</option>
                         <option value="recent">最近阅读</option>
@@ -574,6 +612,13 @@ function App() {
               )}
             </section>
           </main>
+          {settings && (
+            <LibrarySettings
+              prefs={library}
+              change={changeLibrary}
+              close={() => showSettings(false)}
+            />
+          )}
         </>
       )}
       {rule && (
@@ -997,4 +1042,18 @@ function App() {
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+// Resolve the layout before mounting so a collapsed sidebar never flashes open.
+api("get_library_preferences")
+  .catch(() => null)
+  .then((saved) => {
+    const initial = libraryPreferences(saved);
+    if (
+      !nav.some(([key]) => key === initial.shelf) &&
+      initial.shelf !== "stats" &&
+      !/^[sc]:.+/.test(initial.shelf)
+    )
+      initial.shelf = "all";
+    createRoot(document.getElementById("root")!).render(
+      <App initial={initial} />,
+    );
+  });

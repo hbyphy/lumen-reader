@@ -3,11 +3,7 @@ import { ArrowUpRight } from "lucide-react";
 import { api } from "./api";
 import type { Detail, Part } from "./Epub";
 
-const prefix =
-  /^(?:[\[【〔［(（]\s*(?:注\s*)?[\d０-９一二三四五六七八九十]{1,5}\s*[\]】〕］)）]|[①-⑳])/u;
-export function isNoteMarker(label: string) {
-  return label.match(prefix)?.[0] === label;
-}
+import { notePrefix as prefix } from "./endnotes";
 function excerpt(content: string, label: string, start: number, parts: Part[]) {
   // Strip only actual return links, preserving prose and the original offsets.
   const chars = Array.from(content);

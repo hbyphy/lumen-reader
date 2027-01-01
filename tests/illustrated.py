@@ -86,7 +86,7 @@ def make(file):
         z.writestr(
             "OPS/Text/notes 1.xhtml",
             """<html><body><h1>航海手记</h1>
-          <aside id="n1" role="doc-footnote"><p>〔1〕灯塔的闪光间隔可以帮助水手确认航标。<a href="start.xhtml#source">回到正文</a></p></aside>
+          <hr/><aside id="n1" role="doc-footnote"><p>〔1〕灯塔的闪光间隔可以帮助水手确认航标。<a href="start.xhtml#source">回到正文</a></p></aside>
           <h2 id="log">航海日志</h2><p>凌晨四点，海上起雾。西风，能见度低。</p>
           <p><a href="plate.xhtml">转到图版</a></p></body></html>""",
         )
