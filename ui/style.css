@@ -105,8 +105,10 @@ button.active,
 h2 {
   font: 500 26px var(--ui-font);
   letter-spacing: -0.6px;
-  color: var(--main);
-  padding: 10px 11px 25px;
+  color: var(--ink);
+  color: color-mix(in srgb, var(--ink) 56%, #b33154);
+  gap: 6px;
+  padding: 8px 8px 23px;
 }
 h5 {
   font-size: 12px;

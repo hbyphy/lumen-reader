@@ -23,7 +23,6 @@ import {
   Ellipsis,
   Star,
   X,
-  Sunrise,
   Folder,
   Check,
   Pause,
@@ -48,6 +47,7 @@ import LibrarySettings, {
   type LibraryPrefs,
 } from "./LibrarySettings";
 import "./style.css";
+const logo = new URL("./lumen.png", import.meta.url).href;
 const nav = [
   ["all", "全部图书", Library],
   ["recent", "最近阅读", Clock3],
@@ -301,7 +301,13 @@ function App({ initial }: { initial: LibraryPrefs }) {
             <aside className="sidebar">
               <div data-tauri-drag-region="" className="h-12 shrink-0" />
               <h2>
-                <Sunrise size={25} />
+                <img
+                  src={logo}
+                  alt=""
+                  width={36}
+                  height={36}
+                  draggable={false}
+                />
                 Lumen
               </h2>
               <div className="scroll grow">
