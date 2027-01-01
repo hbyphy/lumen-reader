@@ -62,7 +62,17 @@ pub(super) fn allowed(site: &Url, target: &Url) -> bool {
 
 // A new client pins the checked DNS answers on every hop. No ambient
 // authentication, cookies, user headers or redirects to private addresses.
-pub(super) fn get(mut url: Url, limit: usize, site: Option<&Url>) -> Result<(Url, String)> {
+pub(super) fn get(url: Url, limit: usize, site: Option<&Url>) -> Result<(Url, String)> {
+    let (url, data, header) = fetch(url, limit, site, Duration::from_secs(15))?;
+    Ok((url, decode(&data, &header)))
+}
+
+pub(super) fn fetch(
+    mut url: Url,
+    limit: usize,
+    site: Option<&Url>,
+    timeout: Duration,
+) -> Result<(Url, Vec<u8>, String)> {
     for _ in 0..5 {
         url = address(url.as_str())?;
         if let Some(base) = site {
@@ -91,7 +101,7 @@ pub(super) fn get(mut url: Url, limit: usize, site: Option<&Url>) -> Result<(Url
             .user_agent(concat!("LumenReader/", env!("CARGO_PKG_VERSION")))
             .resolve_to_addrs(host, &addrs)
             .connect_timeout(Duration::from_secs(6))
-            .timeout(Duration::from_secs(15))
+            .timeout(timeout)
             .build()?;
         let response = client
             .get(url.clone())
@@ -110,6 +120,7 @@ pub(super) fn get(mut url: Url, limit: usize, site: Option<&Url>) -> Result<(Url
                 url.scheme() != "https" || next.scheme() == "https",
                 "已阻止降级到 HTTP"
             );
+            ensure!(next != url, "站点要求浏览器验证或发生循环跳转");
             url = next;
             continue;
         }
@@ -134,7 +145,7 @@ pub(super) fn get(mut url: Url, limit: usize, site: Option<&Url>) -> Result<(Url
             "网络响应超过 {} MB",
             limit / 1024 / 1024
         );
-        return Ok((url, decode(&data, &header)));
+        return Ok((url, data, header));
     }
     bail!("重定向次数过多")
 }

@@ -139,7 +139,33 @@ async function run() {
   await until(() => find(card), "Restore the book");
   if (!artwork() || artwork().src !== art.src || find(card + " .cover svg"))
     throw Error("Lost cover after a filter removed the card");
+  const online = '[title="在线书库"]';
   const sources = '[title="导入与管理书源"]';
+  const zSite = '[aria-label="Z-Library 站点"]';
+  const zToggle = '[aria-label="启用 Z-Library"]';
+  find(online).click();
+  await until(
+    () => find(".online-provider input")?.checked,
+    "Open online library",
+  );
+  if (find(".online-results") || find(".book"))
+    throw Error("Unexpected initial search");
+  find('.online [title="书源管理"]').click();
+  await until(() => find(zSite), "Z-Library settings");
+  await type(zSite, "https://example.org/login?token=test");
+  find(".site-form button").click();
+  await until(() => find('.online [role="alert"]'), "Reject credential URLs");
+  await type(zSite, "example.org");
+  find(".site-form button").click();
+  await until(
+    () => find(zSite)?.value === "https://example.org",
+    "Set Z-Library site",
+  );
+  find(zToggle).click();
+  await until(
+    () => find(zToggle)?.getAttribute("aria-checked") === "false",
+    "Disable Z-Library",
+  );
   const sourceInput = 'textarea[aria-label="书源 JSON"]';
   const submit = ".source-foot .primary";
   const close = '[title="关闭书源管理"]';
@@ -166,6 +192,47 @@ async function run() {
   await until(disabled, "Saved source settings");
   find(close).click();
   await until(() => !find(close), "Close saved sources");
+  find('.online [title="搜书"]').click();
+  await until(
+    () => find(".online-search button:disabled") && !find(".online-provider"),
+    "Disabled providers excluded",
+  );
+  find('.online [title="下载管理"]').click();
+  await until(() => find(".online .online-help"), "Session downloads");
+  find('[title="侧边栏"]').click();
+  await until(() => !find(".sidebar"), "Collapse sidebar in online library");
+  find('[title="返回本地书库"]').click();
+  await until(() => find(online) && find(card), "Back from online library");
+  find(online).click();
+  await until(
+    () => find(".online-scope"),
+    "Online library with collapsed sidebar",
+  );
+  find('.online [title="书源管理"]').click();
+  await until(
+    () =>
+      find(zSite)?.value === "https://example.org" &&
+      find(zToggle)?.getAttribute("aria-checked") === "false",
+    "Persist Z-Library config",
+  );
+  await type(zSite, "");
+  find(".site-form button").click();
+  await until(
+    () => find(zToggle)?.disabled && find(".site-form button")?.disabled,
+    "Remove Z-Library site",
+  );
+  if ((await api("source_list")).zlibrary.site !== "")
+    throw Error("Site removal was not saved");
+  await type(zSite, "example.org");
+  find(".site-form button").click();
+  await until(
+    () => find(zToggle)?.getAttribute("aria-checked") === "true",
+    "Re-add Z-Library site",
+  );
+  find('[title="侧边栏"]').click();
+  await until(() => find(".sidebar"), "Return sidebar");
+  find(".sidebar .nav").click();
+  await until(() => find(card), "Back to grid");
   const openComic = async (n) => {
     const sel = '[data-book-id="' + n + '"]';
     await until(() => find(sel), "Missing comic");
@@ -681,7 +748,7 @@ async function run() {
   await click(".epub-image[title^='书中插图']");
   await click('dialog [title="打开图片链接"]');
   if (!arrived("最后一班船")) throw Error("Image link missing");
-  return "PASS · library restore · 15 themes · direct immersion · 24 shelf switches · book sources · local comics · footnotes · shelf titles · geometry · typography · keyboard · 4 page effects · EPUB";
+  return "PASS · library restore · 15 themes · direct immersion · 24 shelf switches · online library · book sources · local comics · footnotes · shelf titles · geometry · typography · keyboard · 4 page effects · EPUB";
 }
 run()
   .then((message) => report(message))

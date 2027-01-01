@@ -8,6 +8,7 @@ mod net;
 mod rules;
 #[cfg(test)]
 mod tests;
+mod zlibrary;
 
 const KEY: &str = "book_sources";
 const LIMIT: usize = 24 * 1024 * 1024;
@@ -166,11 +167,14 @@ impl Library {
     pub(super) fn sources(&mut self, op: &str, a: &Value) -> Result<Value> {
         // Parsing files, DNS and HTTP must never hold a SQLite write lock.
         match op {
+            "source_zlibrary" => return zlibrary::run(self, a),
             "source_list" | "source_preview" | "source_query" => {
                 let data = self.val(KEY);
                 let saved = data.as_array().map(Vec::as_slice).unwrap_or_default();
                 if op == "source_list" {
-                    return Ok(json!({"items":saved.iter().map(summary).collect::<Vec<_>>()}));
+                    return Ok(
+                        json!({"items":saved.iter().map(summary).collect::<Vec<_>>(), "zlibrary":zlibrary::config(self)}),
+                    );
                 }
                 if op == "source_preview" {
                     return preview(a, saved);

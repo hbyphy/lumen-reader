@@ -16,7 +16,7 @@ import {
 import { api, choose, Data } from "./api";
 import "./sources.css";
 
-type Source = {
+export type Source = {
   id: string;
   name: string;
   group: string;
@@ -26,7 +26,9 @@ type Source = {
   exists?: boolean;
   raw?: Data;
 };
-type Entry = { name: string; author: string; url: string };
+export type Entry = { name: string; author: string; url: string };
+export type Trial = { source: Source; book: Entry };
+const noPaths: string[] = [];
 type Stage = "home" | "import" | "preview" | "search" | "toc" | "chapter";
 const modes = ["本地文件", "粘贴 JSON", "网络导入"];
 const headings: Record<Stage, string> = {
@@ -39,15 +41,17 @@ const headings: Record<Stage, string> = {
 };
 
 export default function Sources({
-  paths,
+  paths = noPaths,
+  trial,
   close,
 }: {
-  paths: string[];
+  paths?: string[];
+  trial?: Trial;
   close: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const ticket = useRef(0);
-  const [stage, go] = useState<Stage>("home");
+  const [stage, go] = useState<Stage>(trial ? "toc" : "home");
   const [saved, setSaved] = useState<Source[]>([]);
   const [preview, setPreview] = useState<Source[]>([]);
   const [summary, report] = useState("");
@@ -62,10 +66,10 @@ export default function Sources({
     [error, fail] = useState(""),
     [notice, note] = useState("");
   const [confirm, ask] = useState(false);
-  const [source, setSource] = useState<Source>();
+  const [source, setSource] = useState<Source | undefined>(trial?.source);
   const [keyword, setKeyword] = useState("");
   const [books, results] = useState<Entry[]>([]),
-    [book, setBook] = useState<Entry>();
+    [book, setBook] = useState<Entry | undefined>(trial?.book);
   const [toc, chapters] = useState<Entry[]>([]),
     [index, position] = useState(0);
   const [content, text] = useState("");
@@ -100,7 +104,11 @@ export default function Sources({
       ask(false);
       return;
     }
-    if (stage === "home" || (stage === "import" && !saved.length)) {
+    if (
+      stage === "home" ||
+      (trial && stage === "toc") ||
+      (stage === "import" && !saved.length)
+    ) {
       close();
       return;
     }
@@ -165,6 +173,10 @@ export default function Sources({
     };
   }, []);
   useEffect(() => {
+    if (trial) {
+      lookup("toc", trial.book);
+      return;
+    }
     perform(async () => {
       const list = await load();
       return () => {
@@ -176,7 +188,7 @@ export default function Sources({
         }
       };
     });
-  }, [paths]);
+  }, [paths, trial]);
   function change(action: "enable" | "disable" | "remove", ids: string[]) {
     perform(async () => {
       const r = await api("source_change", { action, ids });

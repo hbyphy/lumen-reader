@@ -1,0 +1,643 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowUpRight,
+  BookOpen,
+  ChevronDown,
+  Download,
+  FileJson,
+  Globe,
+  Import,
+  Search,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
+import { api, choose, openWeb, type Data } from "./api";
+import Sources, { type Entry, type Source, type Trial } from "./Sources";
+import "./online.css";
+
+type Site = { site: string; enabled: boolean };
+type Edition = Entry & {
+  format?: string;
+  size?: string;
+  year?: string;
+  language?: string;
+  publisher?: string;
+  isbn?: string;
+};
+type Group = { source: Source; items?: Edition[]; error?: string };
+type Transfer = {
+  id: string;
+  name: string;
+  bookId?: number;
+  duplicate?: boolean;
+  error?: string;
+};
+const Z = "zlibrary";
+const tabs = ["搜书", "书源管理", "下载管理"] as const;
+const icons = [Search, SlidersHorizontal, Download];
+const pending = (row: Transfer) => !row.bookId && !row.error;
+
+// Session-only. Leaving the page does not cancel an in-flight import.
+export function useDownloads(reload: () => Promise<void>) {
+  const [rows, setRows] = useState<Transfer[]>([]);
+  const running = useRef(new Set<string>());
+  async function add(id: string, name: string, request: () => Promise<Data>) {
+    if (running.current.has(id)) return;
+    running.current.add(id);
+    setRows((old) => [{ id, name }, ...old.filter((x) => x.id !== id)]);
+    const update = (patch: Partial<Transfer>) =>
+      setRows((old) => old.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+    try {
+      const r = await request();
+      update({ bookId: r.book_id, duplicate: r.duplicate });
+      await reload();
+    } catch (e) {
+      update({ error: String(e) });
+    } finally {
+      running.current.delete(id);
+    }
+  }
+  async function pick() {
+    for (const path of await choose("file")) {
+      await add(path, path.split("/").pop() || "图书", () =>
+        api("import_book", { path }),
+      );
+    }
+  }
+  return {
+    rows,
+    add,
+    pick,
+    clear: () => setRows((old) => old.filter(pending)),
+  };
+}
+
+function SiteSettings({
+  site,
+  changed,
+  manage,
+  sources,
+}: {
+  site: Site;
+  changed: (v: Site) => void;
+  manage: () => void;
+  sources: Source[];
+}) {
+  const [draft, edit] = useState(site.site);
+  const [error, fail] = useState("");
+  const [busy, wait] = useState(false);
+  async function save(enabled: boolean, address: string) {
+    wait(true);
+    fail("");
+    try {
+      const next = (await api("source_zlibrary", {
+        action: "configure",
+        site: address,
+        enabled,
+      })) as Site;
+      edit(next.site);
+      changed(next);
+    } catch (e) {
+      fail(String(e));
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <>
+      <h4>电子书平台</h4>
+      <section className="online-entry">
+        <Globe />
+        <div className="grow min-w-0">
+          <div className="row">
+            <strong>Z-Library</strong>
+            <span className="grow" />
+            <button
+              role="switch"
+              aria-label="启用 Z-Library"
+              aria-checked={site.enabled}
+              disabled={busy || !site.site || draft !== site.site}
+              onClick={() => save(!site.enabled, site.site)}
+            >
+              {site.enabled ? "已启用" : "已停用"}
+            </button>
+          </div>
+          <form
+            className="row site-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              save(
+                !!draft.trim() && (site.enabled || !site.site),
+                draft.trim(),
+              );
+            }}
+          >
+            <input
+              aria-label="Z-Library 站点"
+              className="grow"
+              type="text"
+              spellCheck={false}
+              autoCapitalize="off"
+              autoComplete="off"
+              placeholder="HTTPS 站点域名"
+              value={draft}
+              onChange={(e) => {
+                edit(e.target.value);
+                fail("");
+              }}
+            />
+            <button
+              disabled={busy || draft.trim() === site.site}
+              className="primary"
+            >
+              {draft.trim() ? "保存" : "移除站点"}
+            </button>
+          </form>
+          {error && <p role="alert">{error}</p>}
+          <small>
+            只填写你信任的公开域名。登录和验证在浏览器里完成，Lumen
+            不保存站点密码或 Cookie。
+          </small>
+        </div>
+      </section>
+      <h4>自定义书源</h4>
+      <section className="online-entry">
+        <FileJson />
+        <div className="grow">
+          <strong>阅读 · Legado</strong>
+          <small>
+            {sources.length
+              ? "已导入 " +
+                sources.length +
+                " 个，" +
+                sources.filter((x) => x.enabled && !x.reason).length +
+                " 个可尝试搜书"
+              : "从 JSON 文件、剪贴板或链接导入文字书源"}
+          </small>
+        </div>
+        <button title="导入与管理书源" onClick={manage}>
+          {sources.length ? "管理书源" : "导入书源"}
+          <Import />
+        </button>
+      </section>
+    </>
+  );
+}
+
+export default function Online({
+  manage,
+  managing,
+  downloads,
+  books,
+  read,
+}: {
+  manage: () => void;
+  managing: boolean;
+  downloads: ReturnType<typeof useDownloads>;
+  books: Data[];
+  read: (b: Data) => void;
+}) {
+  const [tab, switchTo] = useState<(typeof tabs)[number]>("搜书");
+  const [site, setSite] = useState<Site>();
+  const [sources, setSources] = useState<Source[]>([]);
+  const [error, fail] = useState("");
+  const [query, type] = useState("");
+  const [term, searched] = useState("");
+  const [selected, setSelected] = useState<string[]>([Z]);
+  const [filter, filterBy] = useState("");
+  const [groups, show] = useState<Group[]>([]);
+  const [trial, preview] = useState<Trial>();
+  const ticket = useRef(0);
+  function reset() {
+    ++ticket.current;
+    show([]);
+    searched("");
+    filterBy("");
+  }
+  useEffect(() => {
+    if (managing) return;
+    let active = true;
+    api("source_list")
+      .then((v) => {
+        if (!active) return;
+        setSite(v.zlibrary);
+        setSources(v.items);
+        fail("");
+        setSelected((ids) =>
+          ids.filter((id) =>
+            id === Z
+              ? v.zlibrary.enabled
+              : v.items.some(
+                  (x: Source) => x.id === id && x.enabled && !x.reason,
+                ),
+          ),
+        );
+        reset();
+      })
+      .catch((e) => {
+        if (active) fail(String(e));
+      });
+    return () => {
+      active = false;
+      ticket.current++;
+    };
+  }, [managing]);
+
+  const available = sources.filter((x) => x.enabled && !x.reason);
+  const providers: Source[] = site?.enabled
+    ? [
+        {
+          id: Z,
+          name: "Z-Library",
+          host: site.site.replace(/^https:\/\//, ""),
+          enabled: true,
+          group: "",
+        },
+        ...available,
+      ]
+    : available;
+  const active = providers.filter((p) => selected.includes(p.id));
+  const needle = filter.trim().toLowerCase();
+  // Keep every destination visible even when filtering a large catalog.
+  const visible =
+    !needle && providers.length <= 80
+      ? providers
+      : [
+          ...active,
+          ...providers.filter(
+            (p) =>
+              !selected.includes(p.id) &&
+              (!needle ||
+                [p.name, p.host, p.group].some((v) =>
+                  v?.toLowerCase().includes(needle),
+                )),
+          ),
+        ];
+  const canSearch =
+    active.length > 0 &&
+    !!query.trim() &&
+    !(term === query.trim() && groups.some((g) => !g.error && !g.items));
+  const count = downloads.rows.filter(pending).length;
+  const option = (p: Source) => {
+    const checked = selected.includes(p.id);
+    return (
+      <label key={p.id} className="online-provider">
+        <input
+          type="checkbox"
+          aria-label={p.name}
+          checked={checked}
+          disabled={!checked && active.length >= 5}
+          onChange={() =>
+            setSelected(
+              checked
+                ? selected.filter((id) => p.id !== id)
+                : [...selected, p.id],
+            )
+          }
+        />
+        <span>{p.name}</span>
+        <small>{p.host}</small>
+      </label>
+    );
+  };
+  async function browser(keyword: string) {
+    if (!site?.enabled) return;
+    const r = await api("source_zlibrary", {
+      action: "link",
+      site: site.site,
+      keyword,
+    });
+    await openWeb(r.url);
+  }
+  function search() {
+    const keyword = query.trim();
+    if (!canSearch) return;
+    const turn = ++ticket.current;
+    searched(keyword);
+    show(active.map((source) => ({ source })));
+    for (const source of active) {
+      const complete = (patch: Partial<Group>) => {
+        if (ticket.current === turn)
+          show((old) =>
+            old.map((g) =>
+              g.source.id === source.id ? { source, ...patch } : g,
+            ),
+          );
+      };
+      const work =
+        source.id === Z
+          ? api("source_zlibrary", {
+              action: "search",
+              keyword,
+              site: site?.site,
+            })
+          : api("source_query", { action: "search", keyword, id: source.id });
+      work
+        .then((r) => complete({ items: r.items }))
+        .catch((e) => complete({ error: String(e) }));
+    }
+  }
+  function receive() {
+    switchTo("下载管理");
+    downloads.pick();
+  }
+  function openButton(transfer?: Transfer) {
+    const local =
+      transfer?.bookId && books.find((b) => b.book_id === transfer.bookId);
+    return local ? (
+      <button className="primary" onClick={() => read(local)}>
+        <BookOpen />
+        开始阅读
+      </button>
+    ) : null;
+  }
+  function result(source: Source, b: Edition, i: number) {
+    if (source.id !== Z)
+      return (
+        <button
+          key={i}
+          className="online-trial"
+          onClick={() => preview({ source, book: b })}
+        >
+          <span>
+            {b.name}
+            <small>{b.author}</small>
+          </span>
+          <span className="grow" />
+          <BookOpen />
+          目录与试读
+        </button>
+      );
+    const row = downloads.rows.find((r) => r.id === b.url);
+    const supported = b.format === "EPUB" || b.format === "TXT";
+    return (
+      <details className="online-edition" key={b.url}>
+        <summary>
+          <span className="online-spine" aria-hidden="true">
+            {b.format || "书"}
+          </span>
+          <span className="grow min-w-0">
+            <strong>{b.name}</strong>
+            <small>
+              {[b.author, b.year, b.language, b.size]
+                .filter(Boolean)
+                .join(" · ")}
+            </small>
+          </span>
+          <ChevronDown />
+        </summary>
+        <div>
+          {(b.publisher || b.isbn) && (
+            <p>
+              {[b.publisher, b.isbn && "ISBN " + b.isbn]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          )}
+          <small>
+            {supported
+              ? "请确认你有权获取这本书。直接入库仅支持同站公开文件，最大 64 MiB。"
+              : "这个版本暂不支持直接入库，可在站点查看其他格式。"}
+          </small>
+          {row?.error && <p role="alert">{row.error}</p>}
+          <div className="row flex-wrap">
+            <button onClick={() => openWeb(b.url)}>
+              站点详情
+              <ArrowUpRight />
+            </button>
+            {openButton(row) ||
+              (supported && (
+                <button
+                  className="primary"
+                  disabled={!!count}
+                  onClick={() =>
+                    downloads.add(b.url, b.name, () =>
+                      api("source_zlibrary", {
+                        action: "download",
+                        site: site?.site,
+                        url: b.url,
+                        name: b.name,
+                        format: b.format,
+                      }),
+                    )
+                  }
+                >
+                  <Download />
+                  {row && pending(row)
+                    ? "正在入库…"
+                    : row?.error
+                      ? "重试"
+                      : "下载并入库"}
+                </button>
+              ))}
+          </div>
+        </div>
+      </details>
+    );
+  }
+  return (
+    <div className="shelf online">
+      <div className="row heading">
+        <h1>在线书库</h1>
+        <span className="grow" />
+        <div className="seg">
+          {tabs.map((name, i) => {
+            const Icon = icons[i];
+            return (
+              <button
+                key={name}
+                className={tab === name ? "on" : ""}
+                aria-pressed={tab === name}
+                title={name}
+                onClick={() => switchTo(name)}
+              >
+                <Icon />
+                {name}
+                {i === 2 && count > 0 ? " · " + count : ""}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {tab === "书源管理" && site && (
+        <SiteSettings
+          key={site.site}
+          site={site}
+          manage={manage}
+          sources={sources}
+          changed={(v) => {
+            setSite(v);
+            reset();
+            setSelected((ids) =>
+              v.enabled
+                ? [Z, ...ids.filter((x) => x !== Z)].slice(0, 5)
+                : ids.filter((x) => x !== Z),
+            );
+          }}
+        />
+      )}
+      {tab === "下载管理" && (
+        <>
+          <div className="row flex-wrap">
+            <button onClick={receive} className="primary">
+              <Import />
+              导入已下载的书
+            </button>
+            <span className="grow" />
+            {downloads.rows.some((x) => !pending(x)) && (
+              <button onClick={downloads.clear}>清除记录</button>
+            )}
+          </div>
+          <h4>本次会话</h4>
+          {!downloads.rows.length && (
+            <p className="online-help">
+              还没有下载记录。浏览器下载的图书可以拖入窗口，或点击上方按钮导入。
+            </p>
+          )}
+          {downloads.rows.map((row) => (
+            <div key={row.id} className="online-entry">
+              <BookOpen />
+              <div className="grow min-w-0">
+                <strong>{row.name}</strong>
+                <small>
+                  {row.error ||
+                    (pending(row)
+                      ? "正在处理…"
+                      : row.duplicate
+                        ? "书库中已有这本书"
+                        : "已入库")}
+                </small>
+              </div>
+              {openButton(row)}
+            </div>
+          ))}
+        </>
+      )}
+      {tab === "搜书" && site && (
+        <>
+          <form
+            className="row online-search"
+            onSubmit={(e) => {
+              e.preventDefault();
+              search();
+            }}
+          >
+            <label className="find grow">
+              <Search />
+              <input
+                aria-label="在线搜索"
+                placeholder="输入书名或作者"
+                type="search"
+                maxLength={128}
+                spellCheck={false}
+                value={query}
+                onChange={(e) => {
+                  type(e.target.value);
+                  if (!e.target.value) reset();
+                }}
+              />
+            </label>
+            <button className="primary" disabled={!canSearch}>
+              搜索
+            </button>
+          </form>
+          {!term ? (
+            <section className="online-scope">
+              <div className="row">
+                <h4 className="grow">搜索范围</h4>
+                {providers.length > 6 && (
+                  <input
+                    type="search"
+                    placeholder="筛选书源"
+                    value={filter}
+                    onChange={(e) => filterBy(e.target.value)}
+                  />
+                )}
+                {providers.length > 1 && (
+                  <small>已选 {active.length} 个，最多 5 个</small>
+                )}
+              </div>
+              {!providers.length && (
+                <p>还没有可用书源，请在书源管理中启用或导入。</p>
+              )}
+              {visible.slice(0, 80).map(option)}
+              {visible.length > 80 && (
+                <small>仅显示前 80 个书源，请输入名称或域名筛选。</small>
+              )}
+              {!visible.length && needle && <small>没有匹配的书源</small>}
+              <button
+                className="online-add"
+                title="导入与管理书源"
+                onClick={manage}
+              >
+                <FileJson />
+                导入与管理文字书源
+              </button>
+              <p className="online-help">
+                点击搜索后，关键词只会发送给勾选的站点。
+              </p>
+              {site.enabled && selected.includes(Z) && (
+                <button className="online-link" onClick={() => browser(query)}>
+                  在浏览器{query.trim() ? "搜索" : "打开"} Z-Library
+                  <ArrowUpRight />
+                </button>
+              )}
+            </section>
+          ) : (
+            <>
+              <div className="row online-query">
+                <span className="grow">
+                  “{term}” · {groups.length} 个书源
+                </span>
+                <button onClick={reset}>
+                  <X />
+                  更改范围
+                </button>
+              </div>
+              {groups.map(({ source, error, items }) => (
+                <section className="online-results" key={source.id}>
+                  <div className="row flex-wrap">
+                    <strong>{source.name}</strong>
+                    <small>{source.host}</small>
+                    <span className="grow" />
+                    {source.id === Z && (
+                      <button
+                        className="online-link"
+                        onClick={() => browser(term)}
+                      >
+                        在浏览器继续
+                        <ArrowUpRight />
+                      </button>
+                    )}
+                  </div>
+                  <div role="status">
+                    {error ||
+                      (!items
+                        ? "正在搜索…"
+                        : !items.length
+                          ? "未找到相关图书"
+                          : "")}
+                  </div>
+                  {items?.map((b, i) => result(source, b, i))}
+                  {source.id === Z && (
+                    <div className="row flex-wrap online-receive">
+                      <small className="grow">
+                        需要登录或验证时，可在浏览器下载后拖入窗口。
+                      </small>
+                      <button onClick={receive}>
+                        <Import />
+                        导入已下载的书
+                      </button>
+                    </div>
+                  )}
+                </section>
+              ))}
+            </>
+          )}
+        </>
+      )}
+      {trial && <Sources trial={trial} close={() => preview(undefined)} />}
+    </div>
+  );
+}

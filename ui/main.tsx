@@ -40,6 +40,7 @@ import Cover, { forgetCover } from "./Cover";
 import { bookTitle, suggestedTitle, shortAuthor } from "./bookTitle";
 import Reader from "./ReadingView";
 import Sources from "./Sources";
+import Online, { useDownloads } from "./Online";
 import LibrarySettings, {
   libraryAppearance,
   libraryPreferences,
@@ -136,6 +137,7 @@ function App({ initial }: { initial: LibraryPrefs }) {
   }, [shelves, key, books]);
   const load = () =>
     api("list_books", { limit: 50000 }).then((v) => set(v.items));
+  const downloads = useDownloads(load);
   const update = async (b: Data, v: Data) => {
     await api("update_book", { book_id: b.book_id, ...v });
     if ("cover_path" in v) forgetCover(b.book_id);
@@ -313,7 +315,21 @@ function App({ initial }: { initial: LibraryPrefs }) {
               <div className="scroll grow">
                 {nav.map(([k, label, Icon], i) => (
                   <React.Fragment key={k}>
-                    {i === 3 && <h5>阅读状态</h5>}
+                    {i === 3 && (
+                      <>
+                        <button
+                          className={
+                            "nav " + (key === "online" ? "active" : "")
+                          }
+                          title="在线书库"
+                          onClick={() => navigate("online")}
+                        >
+                          <Globe />
+                          在线书库
+                        </button>
+                        <h5>阅读状态</h5>
+                      </>
+                    )}
                     <button
                       className={"nav " + (key === k ? "active" : "")}
                       onClick={() => navigate(k)}
@@ -370,14 +386,6 @@ function App({ initial }: { initial: LibraryPrefs }) {
                 <ChartSpline />
                 阅读统计
               </button>
-              <button
-                className="nav"
-                title="导入与管理书源"
-                onClick={() => manageSources([])}
-              >
-                <Globe />
-                书源管理
-              </button>
               <button className="nav" onClick={() => backupPanel(true)}>
                 <Archive />
                 备份与恢复
@@ -423,42 +431,55 @@ function App({ initial }: { initial: LibraryPrefs }) {
                 <Settings />
               </button>
               <div className="grow h-full" data-tauri-drag-region="" />
-              {!side && (
-                <button title="书源管理" onClick={() => manageSources([])}>
-                  <Globe />
+              {key === "online" ? (
+                <button onClick={() => navigate("all")} title="返回本地书库">
+                  <Library />
+                  本地书库
                 </button>
+              ) : (
+                <>
+                  {!side && (
+                    <button title="在线书库" onClick={() => navigate("online")}>
+                      <Globe />
+                    </button>
+                  )}
+                  <label className="find">
+                    <Search />
+                    <input
+                      placeholder="书名、标签 · 回车搜全文"
+                      onKeyDown={async (e) => {
+                        if (e.key === "Enter" && q.trim())
+                          H(
+                            (
+                              await api("search_library", {
+                                query: q,
+                                limit: 100,
+                              })
+                            ).items,
+                          );
+                      }}
+                      value={q}
+                      onChange={(e) => filter(e.target.value)}
+                    />
+                  </label>
+                  <div className="seg">
+                    <button
+                      title="网格"
+                      className={!list ? "on" : ""}
+                      onClick={() => changeLibrary({ list: false })}
+                    >
+                      <LayoutGrid />
+                    </button>
+                    <button
+                      title="列表"
+                      className={list ? "on" : ""}
+                      onClick={() => changeLibrary({ list: true })}
+                    >
+                      <List />
+                    </button>
+                  </div>
+                </>
               )}
-              <label className="find">
-                <Search />
-                <input
-                  placeholder="书名、标签 · 回车搜全文"
-                  onKeyDown={async (e) => {
-                    if (e.key === "Enter" && q.trim())
-                      H(
-                        (await api("search_library", { query: q, limit: 100 }))
-                          .items,
-                      );
-                  }}
-                  value={q}
-                  onChange={(e) => filter(e.target.value)}
-                />
-              </label>
-              <div className="seg">
-                <button
-                  title="网格"
-                  className={!list ? "on" : ""}
-                  onClick={() => changeLibrary({ list: false })}
-                >
-                  <LayoutGrid />
-                </button>
-                <button
-                  title="列表"
-                  className={list ? "on" : ""}
-                  onClick={() => changeLibrary({ list: true })}
-                >
-                  <List />
-                </button>
-              </div>
               <button
                 className="primary"
                 disabled={busy}
@@ -469,7 +490,15 @@ function App({ initial }: { initial: LibraryPrefs }) {
               </button>
             </header>
             <section className="scroll grow" ref={libraryScroll}>
-              {key === "stats" ? (
+              {key === "online" ? (
+                <Online
+                  manage={() => manageSources([])}
+                  managing={!!sourcePaths}
+                  downloads={downloads}
+                  read={read}
+                  books={books}
+                />
+              ) : key === "stats" ? (
                 <Stats books={books} read={read} />
               ) : (
                 <div className="shelf">
@@ -1056,6 +1085,7 @@ api("get_library_preferences")
     if (
       !nav.some(([key]) => key === initial.shelf) &&
       initial.shelf !== "stats" &&
+      initial.shelf !== "online" &&
       !/^[sc]:.+/.test(initial.shelf)
     )
       initial.shelf = "all";
