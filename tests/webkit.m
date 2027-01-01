@@ -1,6 +1,6 @@
 // Offline macOS smoke test. No displayed window, network login or real profile.
-// clang -fobjc-arc -fblocks -framework WebKit -framework AppKit -framework ImageIO desktop/src/Covers.m tests/webkit.m -o target/webkit-test
-#import "../desktop/src/ZLibrary.m"
+// clang -fobjc-arc -fblocks -framework WebKit -framework AppKit -framework ImageIO desktop/src/BookTransfer.m desktop/src/Covers.m tests/webkit.m -o target/webkit-test
+#import "transfer-fixture.h"
 
 static void check(BOOL ok, NSString *label) {
     if (!ok) { NSLog(@"FAIL %@",label); exit(1); }
@@ -117,6 +117,54 @@ int main(void) {
             [book validDownload:[NSURL URLWithString:@"https://catalog.example.org/dl/abc456XYZ1/file"] primary:NO],
             @"Unrelated, cross-site and legacy download paths");
 
+        NSString *folder = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+        check([NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:NO
+            attributes:nil error:nil], @"Private test folder");
+        NSString *sample = NSProcessInfo.processInfo.environment[@"TEST_EPUB"];
+        NSArray *routes = @[@"file", @"html", @"short", @"huge", @"expired", @"loop"];
+        if (sample) routes = [routes arrayByAddingObject:@"fixture.epub"];
+        for (NSString *route in routes) {
+            result = nil;
+            download = [LumenSite new];
+            download.reply = reply;
+            if ([route isEqual:@"loop"]) download.redirects = LumenMaxRedirects;
+            NSString *path = [folder stringByAppendingPathComponent:route];
+            download.destination = path;
+            redirectFixture(download, file,
+                [NSString stringWithFormat:@"https://cdl.ncdn.ec/%@?id=a%%2Fb%%3D&part=2",route]);
+            waitUntil(^BOOL{ return result != nil; });
+            if ([route isEqual:@"file"]) {
+                check([result[@"mime"] isEqual:@"text/plain"] && result.count == 1 &&
+                    [[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil]
+                        isEqual:@"海边的一座灯塔。"], @"Anonymous redirected download");
+            } else if ([route isEqual:@"fixture.epub"]) {
+                check([result[@"mime"] isEqual:@"application/epub+zip"] &&
+                    [NSFileManager.defaultManager contentsEqualAtPath:sample andPath:path], @"EPUB bytes");
+            } else check(result[@"error"] && !result[@"mime"], route);
+            check(!download, @"Completed transfer released");
+        }
+        [NSFileManager.defaultManager removeItemAtPath:folder error:nil];
+        for (NSString *bad in @[@"http://cdl.ncdn.ec/a", @"https://cdl.ncdn.ec.other.org/a",
+              @"https://cdn-zlib.sk.example.org/a", @"https://other.org/a", @"https://127.0.0.1/a",
+              @"https://notncdn.ec/a", @"https://x@cdl.ncdn.ec/a", @"https://cdl.ncdn.ec:8080/a",
+              @"https://cdl.ncdn.ec/a#file", @"file:///tmp/book"]) {
+            check(![LumenBookTransfer fileRequest:[NSURL URLWithString:bad]], @"Reject untrusted host or scheme");
+        }
+        NSURL *cdn = [NSURL URLWithString:@"https://cdl.ncdn.ec/x"];
+        LumenBookTransfer *hop = [LumenBookTransfer new];
+        NSHTTPURLResponse *next = [[NSHTTPURLResponse alloc] initWithURL:cdn statusCode:307
+            HTTPVersion:@"HTTP/1.1" headerFields:nil];
+        NSMutableURLRequest *moved = [NSMutableURLRequest requestWithURL:cdn];
+        [moved setValue:@"secret" forHTTPHeaderField:@"Cookie"];
+        NSURLSession *offline = [NSURLSession sessionWithConfiguration:FixtureTransfer.configuration];
+        NSURLSessionDataTask *suspended = [offline dataTaskWithRequest:moved];
+        [hop URLSession:offline task:suspended willPerformHTTPRedirection:next newRequest:moved completionHandler:^(NSURLRequest *r){
+            check(r && ![r valueForHTTPHeaderField:@"Cookie"], @"Rebuild the request on subsequent hops");
+        }];
+        [hop URLSession:offline task:suspended willPerformHTTPRedirection:next newRequest:[NSURLRequest requestWithURL:site]
+            completionHandler:^(NSURLRequest *r){ check(!r, @"Do not reenter the catalog session"); }];
+        [offline invalidateAndCancel];
+
         result = nil;
         lumen_site_request(win,"{\"home\":\"https://catalog.example.org\",\"url\":\"https://catalog.example.org/\","
             "\"ephemeral\":true,\"action\":\"logout\"}",reply);
@@ -124,6 +172,6 @@ int main(void) {
         check([result[@"status"] isEqual:@"guest"], @"Logout");
         lumen_account_close();
         check(!session && !login && !search, @"Release session");
-        NSLog(@"PASS inline account, avatar, catalog, covers, download routes and logout");
+        NSLog(@"PASS inline account, avatar, catalog, covers, download routes, isolated cross-site transfers and logout");
     }
 }

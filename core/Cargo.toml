@@ -1,6 +1,6 @@
 [package]
 name="lumen-core"
-version="0.8.2"
+version="0.8.3"
 edition="2024"
 [dependencies]
 anyhow="1"

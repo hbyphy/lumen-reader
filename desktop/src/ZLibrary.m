@@ -3,6 +3,7 @@
 #import <AppKit/AppKit.h>
 #import <WebKit/WebKit.h>
 #import "Covers.h"
+#import "BookTransfer.h"
 
 static BOOL existingProfile;
 
@@ -51,6 +52,8 @@ static void respond(Reply reply, NSDictionary *value) {
 @property(nonatomic, strong) NSView *panel;
 @property(nonatomic, strong) NSTextField *location;
 @property(nonatomic, strong) WKDownload *transfer;
+@property(nonatomic, strong) NSURLSession *fileSession;
+@property(nonatomic) NSUInteger redirects;
 @property(nonatomic, copy) NSString *destination;
 @property(nonatomic, copy) NSString *mime;
 @property(nonatomic) NSUInteger generation;
@@ -64,7 +67,6 @@ static NSString *host, *status;
 static LumenSite *login, *search, *download, *verification;
 static LumenCovers *covers;
 static BOOL clearing;
-static const long long limit = 64 * 1024 * 1024;
 
 static BOOL sameSite(NSURL *url) {
     return secure(url) && [host isEqual:url.host.lowercaseString];
@@ -94,6 +96,8 @@ static NSDictionary *state(void) {
     self.reply = nil;
     self.web.navigationDelegate = nil;
     [self.web stopLoading];
+    [self.fileSession invalidateAndCancel];
+    self.fileSession = nil;
     self.transfer.delegate = nil;
     if (self.transfer) [self.transfer cancel:nil];
     [NSNotificationCenter.defaultCenter removeObserver:self];
@@ -319,23 +323,40 @@ static NSDictionary *state(void) {
 
 - (void)download:(WKDownload *)file willPerformHTTPRedirection:(NSHTTPURLResponse *)response
         newRequest:(NSURLRequest *)request decisionHandler:(void (^)(WKDownloadRedirectPolicy))decide {
-    BOOL allowed = self.reply && sameSite(request.URL);
-    decide(allowed ? WKDownloadRedirectPolicyAllow : WKDownloadRedirectPolicyCancel);
-    if (!allowed) [self fail:@"此版本需要跨站下载，暂不支持"];
+    if (!self.reply || file != self.transfer) { decide(WKDownloadRedirectPolicyCancel); return; }
+    NSString *failure = nil;
+    if (!sameSite(response.URL) || !LumenIsRedirect(response) || ![request.HTTPMethod isEqual:@"GET"])
+        failure = @"下载跳转无效";
+    else if (++self.redirects > LumenMaxRedirects) failure = @"下载跳转次数过多";
+    else if (sameSite(request.URL)) {
+        NSString *path = request.URL.path.lowercaseString;
+        if ([path hasPrefix:@"/login"] || [path hasPrefix:@"/signin"])
+            failure = @"站点要求登录，请在书源管理中登录后重试";
+        else { decide(WKDownloadRedirectPolicyAllow); return; }
+    }
+
+    // Stop the authenticated request before the first off-site hop. Ignore
+    // any subsequent cancellation callbacks from this WKDownload.
+    NSURLRequest *next = [LumenBookTransfer fileRequest:request.URL];
+    file.delegate = nil;
+    self.transfer = nil;
+    decide(WKDownloadRedirectPolicyCancel);
+    if (failure || !next) {
+        [self fail:failure ?: @"此版本跳转到了未经确认的文件服务器，已停止下载"];
+        return;
+    }
+    self.web.navigationDelegate = nil;
+    [self.web stopLoading];
+    __weak LumenSite *weak = self;
+    self.fileSession = [LumenBookTransfer start:next destination:self.destination
+        redirects:self.redirects completion:^(NSDictionary *result) {
+            [weak finish:result];
+        }];
 }
 - (void)download:(WKDownload *)file decideDestinationUsingResponse:(NSURLResponse *)response
         suggestedFilename:(NSString *)name completionHandler:(void (^)(NSURL *))done {
-    long long size = response.expectedContentLength;
-    NSInteger code = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
-    NSString *reason = nil;
-    if (!sameSite(response.URL)) reason = @"此版本需要跨站下载，暂不支持";
-    else if (code == 401) reason = @"站点要求登录，请在书源管理中登录后重试";
-    else if (code == 403) reason = @"站点拒绝了下载请求（403），请在书源管理中检查站点验证";
-    else if (code == 429) reason = @"站点限制了请求频率，请稍后再试";
-    else if (code != 200) reason = [NSString stringWithFormat:@"站点未返回文件（HTTP %ld）",(long)code];
-    else if ([response.MIMEType isEqual:@"text/html"]) reason = @"站点返回了网页，请在书源管理中检查是否需要验证";
-    else if (size > limit) reason = @"文件超过 64 MiB";
-    else if (size <= 0) reason = @"站点未提供有效的文件大小，暂时无法直接入库";
+    if (file != self.transfer) { done(nil); return; }
+    NSString *reason = sameSite(response.URL) ? LumenFileError(response, NO) : @"无法确认下载来源";
     if (!self.reply || reason) {
         done(nil);
         if (reason) [self fail:reason];
@@ -345,10 +366,12 @@ static NSDictionary *state(void) {
     done([NSURL fileURLWithPath:self.destination]);
 }
 - (void)downloadDidFinish:(WKDownload *)file {
+    if (file != self.transfer) return;
     self.transfer = nil;
     [self finish:@{@"mime":self.mime ?: @""}];
 }
 - (void)download:(WKDownload *)file didFailWithError:(NSError *)error resumeData:(NSData *)data {
+    if (file != self.transfer) return;
     self.transfer = nil;
     [self fail:@"下载中断，请检查网络后重试"];
 }
