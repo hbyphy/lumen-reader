@@ -26,6 +26,22 @@ async function run() {
   }
   const artwork = () => find(card + " .cover img");
   if (!sessionStorage.checkLibrary) {
+    // Force overflow even when the test window is tall.
+    const sidebar = find(".sidebar");
+    const scroll = find(".sidebar > .scroll");
+    sidebar.style.height = "620px";
+    const edge = sidebar.getBoundingClientRect().left + sidebar.clientWidth;
+    const shelfRow = find(".sidebar [data-shelf=all]").getBoundingClientRect();
+    const fixed = find(".sidebar > .nav").getBoundingClientRect();
+    if (
+      scroll.scrollHeight <= scroll.clientHeight ||
+      Math.abs(scroll.getBoundingClientRect().right - edge) > 0.5 ||
+      scroll.scrollWidth > scroll.clientWidth ||
+      shelfRow.left !== fixed.left ||
+      shelfRow.right !== fixed.right
+    )
+      throw Error("Sidebar scrollbar or menu inset");
+    sidebar.style.removeProperty("height");
     if (!getComputedStyle(find(".book")).fontFamily.includes("LXGW WenKai"))
       throw Error("Missing window font");
     find('[title="侧边栏"]').click();

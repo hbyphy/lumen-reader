@@ -94,13 +94,25 @@ button.active,
 }
 .sidebar,
 .rail {
+  --rail-inset: 14px;
   width: 212px;
   display: flex;
   flex-direction: column;
-  padding: 0 14px 18px;
+  padding: 0 var(--rail-inset) 18px;
   background: var(--side);
   border-right: 1px solid var(--line);
   flex-shrink: 0;
+}
+.sidebar {
+  container-type: inline-size;
+}
+/* Let the native scrollbar use the right inset. Both overlay and classic
+   scrollbars leave the navigation aligned with the fixed actions. */
+.sidebar > .scroll {
+  margin-right: calc(-1 * var(--rail-inset));
+}
+.sidebar > .scroll > * {
+  max-width: 100cqw;
 }
 h2 {
   font: 500 26px var(--ui-font);
