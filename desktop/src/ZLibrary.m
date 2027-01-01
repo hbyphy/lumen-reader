@@ -339,7 +339,11 @@ static NSDictionary *state(void) {
 
 - (void)download:(WKDownload *)file willPerformHTTPRedirection:(NSHTTPURLResponse *)response
         newRequest:(NSURLRequest *)request decisionHandler:(void (^)(WKDownloadRedirectPolicy))decide {
-    if (!self.reply || file != self.transfer) { decide(WKDownloadRedirectPolicyCancel); return; }
+    if (!self.reply || file != self.transfer) {
+        [file cancel:nil];
+        decide(WKDownloadRedirectPolicyCancel);
+        return;
+    }
     NSString *failure = nil;
     if (!sameSite(response.URL) || !LumenIsRedirect(response) || ![request.HTTPMethod isEqual:@"GET"])
         failure = @"下载跳转无效";
@@ -356,6 +360,11 @@ static NSDictionary *state(void) {
     NSURLRequest *next = [LumenBookTransfer fileRequest:request.URL];
     file.delegate = nil;
     self.transfer = nil;
+    // Cancel the task *before* resolving the redirect. A policy rejection
+    // alone can remove WebKit's download proxy while a destination request
+    // is still in flight. That takes down the shared network process and
+    // strands the reader's existing MessageChannel, even for local books.
+    [file cancel:nil];
     decide(WKDownloadRedirectPolicyCancel);
     if (failure || !next) {
         [self fail:failure ?: @"此版本跳转到了未经确认的文件服务器，已停止下载"];

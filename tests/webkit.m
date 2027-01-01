@@ -1,6 +1,9 @@
 // Offline macOS smoke test. No displayed window, network login or real profile.
 // clang -fobjc-arc -fblocks -framework WebKit -framework AppKit -framework ImageIO desktop/src/BookTransfer.m desktop/src/Covers.m tests/webkit.m -o target/webkit-test
 #import "transfer-fixture.h"
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
 static void check(BOOL ok, NSString *label) {
     if (!ok) { NSLog(@"FAIL %@",label); exit(1); }
@@ -14,6 +17,51 @@ static void waitUntil(BOOL (^condition)(void)) {
 static NSDictionary *decode(const char *data) {
     return [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:data length:strlen(data)]
         options:0 error:nil];
+}
+
+// A synthetic delegate callback cannot exercise the WebKit download proxy.
+// Serve one loopback redirect. The app must reject it without breaking the
+// existing MessageChannel used by the UI in a different web view.
+static void checkReaderAfterRedirect(WKWebViewConfiguration *config) {
+    WKWebView *reader = [[WKWebView alloc] initWithFrame:NSMakeRect(0,0,800,600)];
+    [reader loadHTMLString:@"<script>const pipe = new MessageChannel();"
+        "pipe.port1.onmessage = e => document.title = e.data;"
+        "pipe.port2.postMessage('before')</script>" baseURL:nil];
+    waitUntil(^BOOL{ return [reader.title isEqual:@"before"]; });
+
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in local = { .sin_len=sizeof(local), .sin_family=AF_INET,
+        .sin_addr.s_addr=htonl(INADDR_LOOPBACK) };
+    socklen_t size = sizeof(local);
+    check(fd >= 0 && bind(fd, (struct sockaddr *)&local, size) == 0 &&
+          getsockname(fd, (struct sockaddr *)&local, &size) == 0 && listen(fd, 1) == 0,
+          @"Create redirect fixture");
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
+        int peer = accept(fd, NULL, NULL);
+        close(fd);
+        char request[4096];
+        const char response[] = "HTTP/1.1 302 Found\r\nLocation: /other\r\n"
+            "Connection: close\r\nContent-Length: 8\r\n\r\nredirect";
+        check(peer >= 0 && read(peer, request, sizeof(request)) > 0 &&
+              write(peer, response, sizeof(response)-1) == sizeof(response)-1, @"Send redirect");
+        close(peer);
+    });
+    NSString *url = [NSString stringWithFormat:@"http://127.0.0.1:%d/dl/test",ntohs(local.sin_port)];
+    __block NSDictionary *result = nil;
+    LumenSite *job = [LumenSite new];
+    job.reply = ^(const char *data){ result = decode(data); };
+    job.web = [[WKWebView alloc] initWithFrame:NSZeroRect configuration:config];
+    [job.web startDownloadUsingRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:url]]
+        completionHandler:^(WKDownload *file) {
+            job.transfer = file;
+            file.delegate = job;
+        }];
+    waitUntil(^BOOL{ return result != nil; });
+    check([result[@"error"] isEqual:@"下载跳转无效"], @"Reject loopback redirect");
+    // A late destination message can arrive after the delegate has returned.
+    [reader evaluateJavaScript:@"setTimeout(() => pipe.port2.postMessage('after'), 250)"
+        completionHandler:nil];
+    waitUntil(^BOOL{ return [reader.title isEqual:@"after"]; });
 }
 
 int main(void) {
@@ -31,6 +79,7 @@ int main(void) {
         WKWebViewConfiguration *config = [WKWebViewConfiguration new];
         config.websiteDataStore = session;
         check(!session.persistent, @"Isolated profile");
+        checkReaderAfterRedirect(config);
         check(!sameSite([NSURL URLWithString:@"http://catalog.example.org/"]) &&
               !sameSite([NSURL URLWithString:@"https://other.example.org/"]), @"Foreign redirects");
         __block NSDictionary *result = nil;

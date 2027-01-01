@@ -58,8 +58,14 @@
 
 @interface FixtureDownload : NSObject
 @property(nonatomic, weak) id delegate;
+@property(nonatomic) BOOL cancelled;
+- (void)cancel:(void (^)(NSData *))completion;
 @end
 @implementation FixtureDownload
+- (void)cancel:(void (^)(NSData *))completion {
+    self.cancelled = YES;
+    if (completion) completion(nil);
+}
 @end
 
 // Restrict the substitution to the WebKit adapter in this test translation unit.
@@ -76,7 +82,7 @@ static void redirectFixture(LumenSite *site, NSURL *source, NSString *address) {
     WKDownload *job = (WKDownload *)(id)[FixtureDownload new];
     site.transfer = job;
     [site download:job willPerformHTTPRedirection:redirect newRequest:request decisionHandler:^(WKDownloadRedirectPolicy policy) {
-        if (policy != WKDownloadRedirectPolicyCancel) abort();
+        if (policy != WKDownloadRedirectPolicyCancel || ![(FixtureDownload *)(id)job cancelled]) abort();
     }];
     // A late WebKit cancellation must not win the race with the CDN.
     [site download:job didFailWithError:[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCancelled userInfo:nil] resumeData:nil];
