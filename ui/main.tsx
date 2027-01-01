@@ -590,7 +590,20 @@ function App({ initial }: { initial: LibraryPrefs }) {
                         }}
                         onClick={() => read(b)}
                       >
-                        <div className="jacket" title={b.title}>
+                        <div
+                          className="jacket"
+                          title={[
+                            b.display_title !== b.title && b.display_title,
+                            b.title,
+                            b.author,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                          role="img"
+                          aria-label={[bookTitle(b), b.author]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        >
                           <Cover b={b} />
                           {multi && (
                             <span className="tick">
@@ -598,36 +611,32 @@ function App({ initial }: { initial: LibraryPrefs }) {
                             </span>
                           )}
                         </div>
-                        <div className="caption">
-                          <b title={b.title}>{bookTitle(b)}</b>
-                          <div className="byline">
-                            <small title={b.author}>
-                              {shortAuthor(b.author)}
-                            </small>
-                            {!list &&
-                              (b.pos > 0 ||
-                                b.status === "finished" ||
-                                (b.format === "cbz" && b.recent > 0)) && (
-                                <small
-                                  className="read-percent"
-                                  title="阅读进度"
-                                >
-                                  {progressLabel(b)}
-                                </small>
-                              )}
-                          </div>
-                        </div>
-                        {list && (
+                        {list ? (
                           <>
+                            <div className="caption">
+                              <b title={b.title}>{bookTitle(b)}</b>
+                              <small title={b.author}>
+                                {shortAuthor(b.author)}
+                              </small>
+                            </div>
                             <small>{b.format.toUpperCase()}</small>
                             <small>
                               {statuses[b.status]} · {progressLabel(b)}
                             </small>
                           </>
+                        ) : b.recent || b.pos || b.status === "finished" ? (
+                          <small className="read-percent" title="阅读进度">
+                            {progressLabel(b)}
+                          </small>
+                        ) : (
+                          <small className="new-book" aria-label="尚未打开">
+                            NEW
+                          </small>
                         )}
                         <button
                           className="more"
                           title="图书信息"
+                          aria-label={bookTitle(b) + " · 图书信息"}
                           onClick={(e) => {
                             e.stopPropagation();
                             show(b);

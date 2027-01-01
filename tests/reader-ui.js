@@ -26,7 +26,7 @@ async function run() {
   }
   const artwork = () => find(card + " .cover img");
   if (!sessionStorage.checkLibrary) {
-    if (!getComputedStyle(find(".caption")).fontFamily.includes("LXGW WenKai"))
+    if (!getComputedStyle(find(".book")).fontFamily.includes("LXGW WenKai"))
       throw Error("Missing window font");
     find('[title="侧边栏"]').click();
     find('[title="列表"]').click();
@@ -425,6 +425,7 @@ async function run() {
   import.meta.hot?.send("test:result", {
     text: "Comic pages, RTL, zoom, strip resume and EPUB mode passed",
   });
+  await press('[title="列表"]');
   const label = () => find(card + " .caption b");
   const name = label().textContent;
   const full =
@@ -471,8 +472,6 @@ async function run() {
   if (find("#display-title").value !== full) throw Error("Show full title");
   await type("#display-title", "海岸短篇");
   await save();
-  find('[title="列表"]').click();
-  await pause(150);
   for (const term of ["海岸短篇", "联袂推荐"]) {
     await type(".find input", term);
     if (label()?.textContent !== "海岸短篇" || label().title !== full)
@@ -488,7 +487,48 @@ async function run() {
   if (label().textContent !== name || label().title !== full)
     throw Error("Reset automatic label");
   find('[title="网格"]').click();
-  await pause(150);
+  await until(() => artwork()?.naturalWidth, "Return to cover grid");
+  const cards = [...document.querySelectorAll(".gridbooks .book")];
+  if (
+    find(".gridbooks .caption") ||
+    !find(".gridbooks .new-book") ||
+    !find(card + " .jacket").title.includes(full) ||
+    !find(card + " .jacket")
+      .getAttribute("aria-label")
+      .includes(name)
+  )
+    throw Error("Grid should have accessible covers without captions");
+  const baselines = new Map();
+  for (const el of cards) {
+    const top = Math.round(el.getBoundingClientRect().top);
+    const rect = (selector) =>
+      el.querySelector(selector).getBoundingClientRect();
+    const cover = rect(".cover");
+    const badge = rect(".read-percent,.new-book");
+    const values = [
+      cover.bottom,
+      badge.top + badge.height / 2,
+      rect(".more").top,
+    ];
+    if (
+      baselines.has(top) &&
+      values.some((n, i) => Math.abs(n - baselines.get(top)[i]) > 1)
+    )
+      throw Error("Misaligned grid row");
+    baselines.set(top, values);
+    const image = el.querySelector(".cover img");
+    if (
+      image?.naturalHeight &&
+      Math.abs(
+        cover.width - (cover.height * image.naturalWidth) / image.naturalHeight,
+      ) > 1
+    )
+      throw Error("Cropped cover");
+  }
+  if (baselines.size === cards.length) throw Error("No multi-book row tested");
+  import.meta.hot?.send("test:result", {
+    text: "Aligned jacket, progress and menu across mixed cover sizes",
+  });
   await api("set_reader_preferences", { immersive: false });
   let toolbarFlashed = false;
   const watch = new MutationObserver(() => {
@@ -800,7 +840,7 @@ async function run() {
   }
   await click("header button:first-child");
   const sample = Array.from(document.querySelectorAll(".book")).find((b) =>
-    b.textContent.includes("灯塔与潮汐"),
+    b.querySelector(".jacket")?.title.includes("灯塔与潮汐"),
   );
   sample.click();
   await pause(1200);

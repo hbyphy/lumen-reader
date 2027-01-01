@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { localRead, Data } from "./api";
 import { bookTitle, shortAuthor } from "./bookTitle";
 const palettes = [
@@ -13,11 +13,12 @@ const palettes = [
 ];
 // Reuse validated image URLs when a filter unmounts a card.
 // Keep the last decoded image visible during revalidation.
-const cache = new Map<number, { book: Data; src: string }>();
-const loading = new Map<number, Promise<string>>();
+type Artwork = { src: string; ratio: number };
+const cache = new Map<number, { book: Data; art: Artwork }>();
+const loading = new Map<number, Promise<Artwork>>();
 let size = 0;
 export function forgetCover(id: number) {
-  size -= cache.get(id)?.src.length ?? 0;
+  size -= cache.get(id)?.art.src.length ?? 0;
   cache.delete(id);
   loading.delete(id);
 }
@@ -27,25 +28,31 @@ export function forgetCover(id: number) {
 function loadCover(book: Data) {
   const id = book.book_id;
   const current = cache.get(id);
-  if (current?.book === book) return Promise.resolve(current.src);
+  if (current?.book === book) return Promise.resolve(current.art);
   const existing = loading.get(id);
   if (existing) return existing;
-  const request: Promise<string> = localRead("get_cover", { book_id: id }, 3000)
+  const request: Promise<Artwork> = localRead(
+    "get_cover",
+    { book_id: id },
+    3000,
+  )
     .then(async ({ cover }) => {
       if (!cover) throw Error("未找到封面");
-      if (cover !== current?.src) {
+      let art = current?.art;
+      if (!art || cover !== art.src) {
         const img = new Image();
         img.src = cover;
         await img.decode();
+        art = { src: cover, ratio: img.naturalWidth / img.naturalHeight };
       }
       if (loading.get(id) === request) {
         forgetCover(id);
-        cache.set(id, { book, src: cover });
+        cache.set(id, { book, art });
         size += cover.length;
         while (size > 24 * 1024 * 1024 || cache.size > 192)
           forgetCover(cache.keys().next().value!);
       }
-      return cover;
+      return art;
     })
     .finally(() => {
       if (loading.get(id) === request) loading.delete(id);
@@ -55,12 +62,12 @@ function loadCover(book: Data) {
 }
 export default function Cover({ b }: { b: Data }) {
   const id: number = b.book_id;
-  const [loaded, set] = useState<{ id: number; src: string }>();
-  const src = b.has_cover
+  const [loaded, set] = useState<{ id: number; art: Artwork }>();
+  const art = b.has_cover
     ? loaded?.id === id
-      ? loaded.src
-      : cache.get(id)?.src
-    : "";
+      ? loaded.art
+      : cache.get(id)?.art
+    : undefined;
   useEffect(() => {
     if (!b.has_cover) {
       set(undefined);
@@ -71,8 +78,8 @@ export default function Cover({ b }: { b: Data }) {
     let retry: number | undefined;
     const fetch = async () => {
       try {
-        const cover = await loadCover(b);
-        if (alive) set({ id, src: cover });
+        const art = await loadCover(b);
+        if (alive) set({ id, art });
       } catch {
         if (alive && retry === undefined && !cache.has(id))
           retry = window.setTimeout(fetch, 400);
@@ -88,9 +95,18 @@ export default function Cover({ b }: { b: Data }) {
   const i = (b.book_id - 1) % 8,
     [bg, ink, mid, deep] = palettes[i];
   return (
-    <div className="cover" style={{ background: bg, color: ink }}>
-      {src ? (
-        <img alt="" src={src} />
+    <div
+      className="cover"
+      style={
+        {
+          background: bg,
+          color: ink,
+          "--art-ratio": art?.ratio,
+        } as CSSProperties
+      }
+    >
+      {art ? (
+        <img alt="" src={art.src} />
       ) : (
         <>
           <svg
