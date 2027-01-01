@@ -105,10 +105,11 @@ async function run() {
   await until(() => artwork()?.naturalWidth, "Missing test cover");
   const art = artwork();
   let frames = 0;
-  const nav = document.querySelectorAll(".sidebar .nav");
+  const shelf = (name) => find('.sidebar [data-shelf="' + name + '"]');
+  const nav = [shelf("all"), shelf("reading"), shelf("favorite")];
   for (let i = 0; i < 24; i++) {
-    const recent = i % 2 === 0;
-    nav[recent ? 1 : 0].click();
+    const reading = i % 2 === 0;
+    nav[reading ? 1 : 0].click();
     // WebKit suspends animation frames when the test window is occluded.
     if (
       await Promise.race([
@@ -125,15 +126,26 @@ async function run() {
     )
       throw Error("Cover remounted on switch " + i);
     if (
-      find(".heading h1").textContent !== (recent ? "最近阅读" : "全部图书") ||
-      !!find(".shelf h3") !== recent ||
-      find(".sidebar .active") !== nav[recent ? 1 : 0]
+      find(".heading h1").textContent !== (reading ? "在读" : "全部图书") ||
+      find(".sidebar .active") !== nav[reading ? 1 : 0]
     )
       throw Error("Mixed shelf on frame " + i);
   }
   import.meta.hot?.send("test:result", {
     text: "Checked 24 switches (" + frames + " animation frames)",
   });
+  shelf("home").click();
+  await until(() => find(".home-grid"), "Home");
+  const opened = [...document.querySelectorAll(".home-card")];
+  if (
+    !find(".home-continue .home-open") ||
+    opened.length !== 3 ||
+    new Set(opened.map((c) => c.dataset.bookId)).size !== 3 ||
+    /最近阅读|阅读历史|阅读目标/.test(find(".app").textContent) ||
+    !artwork() ||
+    artwork().src !== art.src
+  )
+    throw Error("Home shelves or artwork");
   nav[2].click();
   await until(() => !find(card), "Filter out the book");
   nav[0].click();
@@ -265,6 +277,8 @@ async function run() {
   await until(() => !find(".sidebar"), "Collapse sidebar in online library");
   find('[title="返回本地书库"]').click();
   await until(() => find(online) && find(card), "Back from online library");
+  if (artwork()?.src !== art.src)
+    throw Error("Lost cover returning from online");
   find(online).click();
   await until(
     () => find(".online-scope"),
@@ -293,7 +307,7 @@ async function run() {
   );
   find('[title="侧边栏"]').click();
   await until(() => find(".sidebar"), "Return sidebar");
-  find(".sidebar .nav").click();
+  shelf("all").click();
   await until(() => find(card), "Back to grid");
   const openComic = async (n) => {
     const sel = '[data-book-id="' + n + '"]';
@@ -566,6 +580,24 @@ async function run() {
   await press('[data-theme="paper"]');
   if ((await api("get_library_preferences")).theme !== "jade")
     throw Error("Reading theme leaked into library");
+  await click(".settings-switch button:nth-child(2)");
+  const margin = 'input[aria-label="下边距"]';
+  const oldHeight = find("article").clientHeight;
+  const initial = Number(find(margin).value);
+  await type(margin, "80");
+  await until(
+    () => find("article").clientHeight === oldHeight + initial - 80,
+    "Bottom margin did not move text area",
+  );
+  if ((await api("get_reader_preferences")).preferences.bottom_margin !== 80)
+    throw Error("Unsaved bottom margin");
+  await type(margin, "32");
+  await until(
+    () => find("article").clientHeight === oldHeight + initial - 32,
+    "Compact footer",
+  );
+  await type(margin, String(initial));
+  await click(".settings-switch button:first-child");
   await click(".font-choice");
   const input = find('[aria-label="搜索字体"]');
   const options = () =>
@@ -732,6 +764,16 @@ async function run() {
   requireState(true);
   await key("i", {});
   await click(".navigation .seg button:nth-child(1)");
+  const heading = find("article .book-heading");
+  if (
+    !heading ||
+    getComputedStyle(heading).color !== "rgb(84, 112, 100)" ||
+    parseFloat(getComputedStyle(heading).borderLeftWidth) < 1 ||
+    Math.abs(
+      parseFloat(getComputedStyle(heading).fontSize) / fontSize() - 1.12,
+    ) > 0.01
+  )
+    throw Error("EPUB heading style");
   const image = find(".epub-image img");
   if (!image || !image.naturalWidth) throw Error("No illustration");
   await click(".epub-image");
@@ -755,7 +797,8 @@ async function run() {
   if (
     rulesInBook.length !== 1 ||
     !rulesInBook[0].textContent.includes("闪光间隔") ||
-    getComputedStyle(rulesInBook[0]).borderTopWidth !== "1px"
+    getComputedStyle(rulesInBook[0], "::before").borderTopWidth !== "1px" ||
+    getComputedStyle(rulesInBook[0], "::before").borderBottomWidth !== "1px"
   )
     throw Error("EPUB note divider");
   await click(".epub-note");

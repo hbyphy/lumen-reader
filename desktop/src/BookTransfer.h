@@ -9,5 +9,6 @@ NSString *LumenFileError(NSURLResponse *response, BOOL streaming);
 + (NSURLSessionConfiguration *)configuration;
 + (NSURLRequest *)fileRequest:(NSURL *)url;
 + (NSURLSession *)start:(NSURLRequest *)request destination:(NSString *)path
-    redirects:(NSUInteger)redirects completion:(void (^)(NSDictionary *))completion;
+    redirects:(NSUInteger)redirects progress:(NSProgress *)progress
+    completion:(void (^)(NSDictionary *))completion;
 @end

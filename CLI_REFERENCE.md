@@ -153,7 +153,7 @@
 
 修改排版 · write
 
-**immersive**隐藏阅读工具栏 · **pin_toc**固定目录 · **pin_notes**固定批注 · **mode**阅读方式 · **turn**分页动效，卷页、滑动、渐隐或无动画 · **font**字体家族名 · **weight**字重 · **size**字号 · **line**行高倍数 · **spacing**字距 · **paragraph**段间距 · **width**栏宽 · **margin**页边距 · **indent**首行缩进 · **theme**阅读配色，light（白色）、paper（暖纸）、sepia（旧书）、tea（茶笺）、blush（桃粉）、sage（浅绿）、jade（青瓷）、mist（雾蓝）、lilac（丁香）、silver（银灰）、cocoa（暮棕）、pine（松墨）、midnight（夜航）、dark（深色）、oled（纯黑） · **color**文字或标注色 · **background**背景或空串 · **agent**独立Agent标识
+**immersive**隐藏阅读工具栏 · **pin_toc**固定目录 · **pin_notes**固定批注 · **mode**阅读方式 · **turn**分页动效，卷页、滑动、渐隐或无动画 · **font**字体家族名 · **weight**字重 · **size**字号 · **line**行高倍数 · **spacing**字距 · **paragraph**段间距 · **width**栏宽 · **margin**左右边距（像素） · **bottom_margin**下边距（像素，含页脚） · **indent**首行缩进 · **theme**阅读配色，light（白色）、paper（暖纸）、sepia（旧书）、tea（茶笺）、blush（桃粉）、sage（浅绿）、jade（青瓷）、mist（雾蓝）、lilac（丁香）、silver（银灰）、cocoa（暮棕）、pine（松墨）、midnight（夜航）、dark（深色）、oled（纯黑） · **color**文字或标注色 · **background**背景或空串 · **agent**独立Agent标识
 
     lumen prefs set --size 21 --json
 

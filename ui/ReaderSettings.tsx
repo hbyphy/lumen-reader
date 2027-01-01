@@ -197,7 +197,8 @@ const ranges: Record<string, [string, number, number, number]> = {
   spacing: ["字距", 0, 6, 0.1],
   paragraph: ["段距", 0, 48, 1],
   width: ["页宽", 340, 1200, 10],
-  margin: ["边距", 8, 120, 2],
+  margin: ["左右边距", 8, 120, 2],
+  bottom_margin: ["下边距", 32, 120, 2],
   indent: ["缩进", 0, 4, 1],
 };
 const modes = ["scroll", "page", "double"];
@@ -244,7 +245,10 @@ export default function ReaderSettings({
           value={prefs[key]}
           onChange={(e) => change({ [key]: +e.target.value })}
         />
-        <output>{prefs[key]}</output>
+        <output>
+          {prefs[key]}
+          {["margin", "bottom_margin", "width"].includes(key) && " px"}
+        </output>
       </label>
     );
   };
@@ -396,7 +400,7 @@ export default function ReaderSettings({
                       ? "从页边向内拖动，轻拖松手可取消"
                       : "使用方向键或点按书页两侧翻页"}
                 </small>
-                {["width", "margin", "indent"].map(row)}
+                {["width", "margin", "bottom_margin", "indent"].map(row)}
               </>
             )}
           </div>

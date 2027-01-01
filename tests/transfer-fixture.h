@@ -21,12 +21,23 @@
         headers[@"Content-Type"] = @"application/epub+zip";
         headers[@"Content-Length"] = @(body.length).stringValue;
     }
+    if ([path isEqual:@"/sized"] || [path isEqual:@"/chunked"])
+        body = [NSMutableData dataWithLength:131072];
+    if ([path isEqual:@"/sized"]) headers[@"Content-Length"] = @(body.length).stringValue;
     if ([path isEqual:@"/html"]) headers[@"Content-Type"] = @"text/html";
     if ([path isEqual:@"/short"]) headers[@"Content-Length"] = @"12000";
     if ([path isEqual:@"/huge"]) headers[@"Content-Length"] = @"67108865";
     NSHTTPURLResponse *r = [[NSHTTPURLResponse alloc] initWithURL:req.URL
         statusCode:[path isEqual:@"/expired"] ? 403 : 200 HTTPVersion:@"HTTP/1.1" headerFields:headers];
     [self.client URLProtocol:self didReceiveResponse:r cacheStoragePolicy:NSURLCacheStorageNotAllowed];
+    if ([path isEqual:@"/sized"] || [path isEqual:@"/chunked"]) {
+        [self.client URLProtocol:self didLoadData:[body subdataWithRange:NSMakeRange(0, 65536)]];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 420 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+            [self.client URLProtocol:self didLoadData:[body subdataWithRange:NSMakeRange(65536, body.length-65536)]];
+            [self.client URLProtocolDidFinishLoading:self];
+        });
+        return;
+    }
     [self.client URLProtocol:self didLoadData:body];
     [self.client URLProtocolDidFinishLoading:self];
 }

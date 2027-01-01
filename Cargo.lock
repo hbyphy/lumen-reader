@@ -2285,11 +2285,12 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "lumen-core"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
  "chrono",
+ "cssparser 0.35.0",
  "dirs 6.0.0",
  "ego-tree",
  "encoding_rs",
@@ -2313,7 +2314,7 @@ dependencies = [
 
 [[package]]
 name = "lumen-reader"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "block2",
  "cc",

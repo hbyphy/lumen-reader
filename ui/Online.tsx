@@ -12,7 +12,7 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import { api, choose, type Data } from "./api";
+import { api, type Data } from "./api";
 import Sources, { type Source, type Trial } from "./Sources";
 import {
   catalog,
@@ -22,6 +22,7 @@ import {
   type Filters,
   type Group,
 } from "./catalog";
+import { DownloadProgress, pending, type useDownloads } from "./Downloads";
 import "./online.css";
 
 type Site = { site: string; enabled: boolean };
@@ -29,53 +30,9 @@ type Account = {
   status: "signed" | "guest" | "saved" | "unknown";
   persistent: boolean;
 };
-type Transfer = {
-  id: string;
-  name: string;
-  bookId?: number;
-  duplicate?: boolean;
-  error?: string;
-};
 const Z = "zlibrary";
 const tabs = ["搜书", "书源管理", "下载管理"] as const;
 const icons = [Search, SlidersHorizontal, Download];
-const pending = (row: Transfer) => !row.bookId && !row.error;
-
-// Session-only. Leaving the page does not cancel an in-flight import.
-export function useDownloads(reload: () => Promise<void>) {
-  const [rows, setRows] = useState<Transfer[]>([]);
-  const running = useRef(new Set<string>());
-  async function add(id: string, name: string, request: () => Promise<Data>) {
-    if (running.current.has(id)) return;
-    running.current.add(id);
-    setRows((old) => [{ id, name }, ...old.filter((x) => x.id !== id)]);
-    const update = (patch: Partial<Transfer>) =>
-      setRows((old) => old.map((x) => (x.id === id ? { ...x, ...patch } : x)));
-    try {
-      const r = await request();
-      update({ bookId: r.book_id, duplicate: r.duplicate });
-      await reload();
-    } catch (e) {
-      update({ error: String(e) });
-    } finally {
-      running.current.delete(id);
-    }
-  }
-  async function pick() {
-    for (const path of await choose("file")) {
-      await add(path, path.split("/").pop() || "图书", () =>
-        api("import_book", { path }),
-      );
-    }
-  }
-  return {
-    rows,
-    add,
-    pick,
-    clear: () => setRows((old) => old.filter(pending)),
-  };
-}
-
 function SiteSettings({
   site,
   changed,
@@ -299,6 +256,27 @@ function SiteSettings({
   );
 }
 
+// The result set owns these thumbnails. Switching tabs or filters does not
+// discard a pending image, and a new search can release the old set.
+const thumbs = new WeakMap<Edition, string>();
+const fetching = new WeakMap<Edition, Promise<string>>();
+function fetchThumb(site: string, book: Edition) {
+  const pending = fetching.get(book);
+  if (pending) return pending;
+  const task = api("source_zlibrary", { action: "cover", site, url: book.url })
+    .then(async ({ thumbnail }) => {
+      if (!thumbnail?.startsWith("data:image/jpeg;base64,/9j/")) return "";
+      const img = new Image();
+      img.src = thumbnail;
+      await img.decode();
+      thumbs.set(book, thumbnail);
+      return thumbnail as string;
+    })
+    .finally(() => fetching.delete(book));
+  fetching.set(book, task);
+  return task;
+}
+
 // Keep edition URLs inside the catalog. The WebView never loads remote
 // images directly, and only asks for thumbnails near the visible rows.
 function OnlineCover({
@@ -311,27 +289,26 @@ function OnlineCover({
   tags: string[];
 }) {
   const node = useRef<HTMLSpanElement>(null);
-  const [image, setImage] = useState(book?.thumbnail);
+  const [image, setImage] = useState(
+    () => book?.thumbnail || (book && thumbs.get(book)),
+  );
   const url = book?.has_cover ? book.url : "";
   useEffect(() => {
     const target = node.current;
-    if (!target || !url || !site || image) return;
+    if (!target || !book || !url || !site || image !== undefined) return;
     let active = true;
+    let retry: number | undefined;
+    const load = async () => {
+      const src = await fetchThumb(site, book).catch(() => "");
+      if (!active) return;
+      if (src) setImage(src);
+      else if (retry === undefined) retry = window.setTimeout(load, 1300);
+    };
     const observer = new IntersectionObserver(
       (entries) => {
         if (!entries.some((entry) => entry.isIntersecting)) return;
         observer.disconnect();
-        api("source_zlibrary", { action: "cover", site, url })
-          .then((result) => {
-            if (
-              active &&
-              result.thumbnail?.startsWith("data:image/jpeg;base64,/9j/")
-            )
-              setImage(result.thumbnail);
-          })
-          .catch(() => {
-            /* Retain the format badge if the image is unavailable. */
-          });
+        void load();
       },
       { rootMargin: "220px 0px" },
     );
@@ -339,12 +316,13 @@ function OnlineCover({
     return () => {
       active = false;
       observer.disconnect();
+      clearTimeout(retry);
     };
-  }, [site, url, image]);
+  }, [site, book, url, image]);
   return (
     <span ref={node} className="online-spine" aria-hidden="true">
       {image ? (
-        <img src={image} alt="" onError={() => setImage(undefined)} />
+        <img src={image} alt="" onError={() => setImage("")} />
       ) : tags.length === 1 ? (
         tags[0]
       ) : (
@@ -355,12 +333,14 @@ function OnlineCover({
 }
 
 export default function Online({
+  visible: onScreen,
   manage,
   managing,
   downloads,
   books,
   read,
 }: {
+  visible: boolean;
   manage: () => void;
   managing: boolean;
   downloads: ReturnType<typeof useDownloads>;
@@ -391,8 +371,16 @@ export default function Online({
     searched("");
     filterBy("");
   }
+  // Keep the current query, results and filters when visiting the local shelf.
+  const opened = onScreen || !!site;
   useEffect(() => {
-    if (managing) return;
+    if (!onScreen) {
+      switchTo("搜书");
+      preview(undefined);
+    }
+  }, [onScreen]);
+  useEffect(() => {
+    if (!opened || managing) return;
     let active = true;
     api("source_list")
       .then((v) => {
@@ -418,7 +406,8 @@ export default function Online({
       active = false;
       ticket.current++;
     };
-  }, [managing]);
+  }, [managing, opened]);
+  if (!onScreen) return null;
 
   const available = sources.filter((x) => x.enabled && !x.reason);
   const providers: Source[] = site?.enabled
@@ -529,6 +518,7 @@ export default function Online({
   function versionAction(source: Source, b: Edition) {
     const row = downloads.rows.find((r) => r.id === b.url);
     const supported = b.format === "EPUB" || b.format === "TXT";
+    if (row && pending(row)) return <DownloadProgress row={row} />;
     return source.id !== Z ? (
       <button
         className="online-trial"
@@ -539,28 +529,15 @@ export default function Online({
       </button>
     ) : (
       openButton(row?.bookId || b.book_id) ||
+        (row?.bookId && row.error ? <small>已入库</small> : null) ||
         (supported ? (
           <button
             className="primary"
             disabled={!!count}
-            onClick={() =>
-              downloads.add(b.url, b.name, () =>
-                api("source_zlibrary", {
-                  action: "download",
-                  site: site?.site,
-                  url: b.url,
-                  name: b.name,
-                  format: b.format,
-                }),
-              )
-            }
+            onClick={() => downloads.download(site!.site, b)}
           >
             <Download />
-            {row && pending(row)
-              ? "正在入库…"
-              : row?.error
-                ? "重试"
-                : "下载并入库"}
+            {row?.error ? "重试" : "下载并入库"}
           </button>
         ) : (
           <small>暂不支持此格式</small>
@@ -655,14 +632,14 @@ export default function Online({
               <BookOpen />
               <div className="grow min-w-0">
                 <strong>{row.name}</strong>
-                <small>
-                  {row.error ||
-                    (pending(row)
-                      ? "正在处理…"
-                      : row.duplicate
-                        ? "书库中已有这本书"
-                        : "已入库")}
-                </small>
+                {pending(row) ? (
+                  <DownloadProgress row={row} />
+                ) : (
+                  <small>
+                    {row.error ||
+                      (row.duplicate ? "书库中已有这本书" : "已入库")}
+                  </small>
+                )}
               </div>
               {openButton(row.bookId)}
             </div>
@@ -828,6 +805,12 @@ export default function Online({
                     versions.find((v) => v.book.thumbnail)?.book ||
                     versions.find((v) => v.source.id === Z && v.book.has_cover)
                       ?.book;
+                  const activeRow =
+                    multiple &&
+                    downloads.active &&
+                    versions.some((v) => v.book.url === downloads.active?.id)
+                      ? downloads.active
+                      : undefined;
                   const failure = downloads.rows.find(
                     (r) => r.id === b.url,
                   )?.error;
@@ -865,6 +848,7 @@ export default function Online({
                           </small>
                         </div>
                         {!multiple && versionAction(source, b)}
+                        {activeRow && <DownloadProgress row={activeRow} />}
                       </div>
                       {!multiple && failure && <p role="alert">{failure}</p>}
                       {(multiple || b.publisher || b.isbn) && (

@@ -1,0 +1,94 @@
+.home h1 {
+  font-size: 32px;
+  font-weight: 650;
+}
+.home h3 {
+  font-size: 20px;
+  margin-bottom: 15px;
+}
+.home section + section {
+  border-top: 1px solid var(--line);
+  padding-top: 26px;
+  margin-top: 36px;
+}
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 264px), 1fr));
+  gap: 20px;
+}
+.home-card {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: 13px;
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow:
+    0 1px 3px #26190512,
+    0 6px 18px #2619050b;
+  transition: transform 160ms;
+}
+.home-continue .home-card {
+  width: min(100%, 322px);
+  background: linear-gradient(115deg, #365f5a, #243f3d);
+  color: #fff;
+  box-shadow: 0 7px 18px -6px #18393455;
+}
+.home-card:hover {
+  transform: translateY(-2px);
+}
+.home-open {
+  flex: 1;
+  justify-content: flex-start;
+  min-width: 0;
+  gap: 15px;
+  padding: 13px 0 13px 13px;
+  text-align: left;
+}
+.home-open:hover {
+  background: transparent;
+}
+.home-art {
+  width: 56px;
+  flex: none;
+}
+.home-continue .home-art {
+  width: 64px;
+}
+.home-copy {
+  min-width: 0;
+  line-height: 1.4;
+}
+.home-copy b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  font-size: 15px;
+}
+.home-copy span {
+  color: var(--muted);
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  margin-top: 3px;
+}
+.home-continue .home-copy span,
+.home-continue .home-info {
+  color: #d3e4df;
+}
+.home-info {
+  margin: 0 5px;
+  color: var(--muted);
+}
+.home-library,
+.home-expand {
+  color: var(--main);
+  background: var(--tint);
+  padding: 10px 14px;
+}
+.home-expand {
+  margin: 18px auto;
+}

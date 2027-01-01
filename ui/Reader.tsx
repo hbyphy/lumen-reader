@@ -2,7 +2,7 @@ import { bookTitle } from "./bookTitle";
 import { pageTurn, Turn } from "./pageTurn";
 import Footnote from "./Footnote";
 import { noteGroups } from "./endnotes";
-import { richLine, Detail, EpubDetail, Part } from "./Epub";
+import { richLine, headingStyle, Detail, EpubDetail, Part } from "./Epub";
 import { flushSync } from "react-dom";
 import { useState, useEffect, useRef, useLayoutEffect, useMemo } from "react";
 import {
@@ -413,6 +413,7 @@ export default function Reader({
         "paragraph",
         "width",
         "margin",
+        "bottom_margin",
         "indent",
       ].some((k) => k in p)
     ) {
@@ -499,6 +500,10 @@ export default function Reader({
   const lines = useMemo(() => {
     let x = chunk?.start ?? 0;
     const map = new Map(toc.map((c) => [c.start, c.title]));
+    const headings = new Map<number, Part["heading"]>();
+    for (const part of (chunk?.layout || []) as Part[]) {
+      if (part.heading) headings.set(part.start, part.heading);
+    }
     const splits = toc
       .map((c) => c.start)
       .filter((n) => n > x && n < chunk?.end);
@@ -515,6 +520,7 @@ export default function Reader({
         t: a.slice(v - start, cuts[i + 1] - start).join(""),
         start: v,
         title: map.get(v),
+        heading: headings.get(v),
       }));
     });
   }, [chunk, toc]);
@@ -607,6 +613,7 @@ export default function Reader({
     prefs.size,
     prefs.width,
     prefs.margin,
+    prefs.bottom_margin,
     prefs.font,
     prefs.weight,
     prefs.line,
@@ -898,6 +905,7 @@ export default function Reader({
     };
   });
   const { paper: background, ink } = readerColors(prefs);
+  const footer = Math.min(prefs.bottom_margin, 54);
   return (
     <main
       className={"reader " + (hidden ? "immersed" : "")}
@@ -1120,11 +1128,9 @@ export default function Reader({
             onLostPointerCapture={release}
             onClick={tap}
             style={{
-              padding:
-                (paged ? 6 : Math.min(prefs.margin, 38)) +
-                "px " +
-                prefs.margin +
-                "px 6px",
+              paddingTop: paged ? 6 : Math.min(prefs.margin, 38),
+              paddingInline: prefs.margin,
+              paddingBottom: prefs.bottom_margin - footer,
             }}
           >
             <article
@@ -1150,7 +1156,7 @@ export default function Reader({
               }}
             >
               {lines.map(
-                ({ t, start, title }) =>
+                ({ t, start, title, heading }) =>
                   t && (
                     <div
                       key={start}
@@ -1166,10 +1172,15 @@ export default function Reader({
                       ].join(" ")}
                       style={{ marginBottom: prefs.paragraph }}
                     >
-                      {title && (
-                        <h3>{t === title ? decorated(t, start) : title}</h3>
+                      {(title || heading) && (
+                        <h3
+                          className={heading ? "book-heading" : undefined}
+                          style={heading && headingStyle(heading, background)}
+                        >
+                          {title && t !== title ? title : decorated(t, start)}
+                        </h3>
                       )}
-                      {t !== title && (
+                      {t !== title && (!heading || title) && (
                         <p
                           className={
                             t.trim() === "\ufffc" ? "epub-plate" : undefined
@@ -1194,7 +1205,7 @@ export default function Reader({
               {Math.floor((100 * previewAt) / book.length)}%
             </div>
           )}
-          <div className="chrome bottom-chrome">
+          <div className="chrome bottom-chrome" style={{ height: footer }}>
             <div inert={!quiet} className="running-foot">
               <button title="显示工具栏 · I" onClick={focusMode}>
                 {Math.floor((pos * 100) / book.length)}%

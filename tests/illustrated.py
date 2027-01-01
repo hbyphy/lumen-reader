@@ -66,14 +66,25 @@ def make(file):
           <item id="a" href="Text/start.xhtml" media-type="application/xhtml+xml"/>
           <item id="b" href="Text/notes%201.xhtml" media-type="application/xhtml+xml"/>
           <item id="c" href="Text/plate.xhtml" media-type="application/xhtml+xml"/>
+          <item id="css" href="Styles/chapter.css" media-type="text/css"/>
           <item id="img" href="Images/dusk%20light.png" media-type="image/png"/>
           </manifest><spine><itemref idref="a"/><itemref idref="b"/><itemref idref="c"/></spine></package>""",
+        )
+        z.writestr(
+            "OPS/Styles/chapter.css",
+            """@import url(https://invalid.invalid/evil);
+            h1.chapter { color: #547064; border-left: .18em solid #284e46;
+              padding-left: .5em; font-size: 112%; margin: 0.75em 0 1em;
+              background: url(https://invalid.invalid/evil); position: fixed; }
+            h1 { color: #000; }""",
         )
         z.writestr("OPS/Images/dusk light.png", illustration())
         z.writestr(
             "OPS/Text/start.xhtml",
-            """<html xmlns:epub="http://www.idpf.org/2007/ops"><body>
-          <h1>第一章 暮色航标</h1>
+            """<html xmlns:epub="http://www.idpf.org/2007/ops"><head>
+          <link rel="stylesheet" href="../Styles/chapter.css"/>
+          <style>h1 {text-align:center}</style></head><body>
+          <h1 class="chapter" style="text-align:left">第一章 暮色航标</h1>
           <p id="source">傍晚六点，岛上最后一班船驶出港湾。远处的<strong>白色灯塔</strong>亮了。<a href="notes%201.xhtml#n1" epub:type="noteref"><sup>〔1〕</sup></a></p>
           <figure><img src="../Images/dusk%20light.png" alt="落日与灯塔"/><figcaption>图一　西海岸的灯塔</figcaption></figure>
           <p>关于光的颜色和闪烁的间隔，详见<a href="notes%201.xhtml#log">航海日志</a>。还可以查阅<a href="https://example.org/chart">在线海图</a>。</p>

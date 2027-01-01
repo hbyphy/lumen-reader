@@ -4,7 +4,53 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUpRight, X, ZoomIn, ZoomOut } from "lucide-react";
 import { api, Data, openWeb } from "./api";
 
+type Heading = {
+  level: number;
+  size?: number;
+  weight?: number;
+  align?: "left" | "right" | "center" | "start" | "end";
+  color?: string;
+  before?: number;
+  after?: number;
+  rule?: number;
+  rule_color?: string;
+  inset?: number;
+};
+
+// Only bounded, typed hints from the importer. Fall back to the reading
+// theme's ink if a publisher's color would disappear against this paper.
+function titleInk(color: string | undefined, paper: string) {
+  if (!color || !/^#[0-9a-f]{6}$/i.test(color)) return;
+  function luminance(hex: string) {
+    const [r, g, b] = (hex.match(/[0-9a-f]{2}/gi) || []).map((part) => {
+      const v = parseInt(part, 16) / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return r * 0.2126 + g * 0.7152 + b * 0.0722 + 0.05;
+  }
+  const ratio = luminance(color) / luminance(paper);
+  return Math.max(ratio, 1 / ratio) >= 3 ? color : undefined;
+}
+export function headingStyle(h: Heading, paper: string): React.CSSProperties {
+  const em = (n?: number) => (n === undefined ? undefined : n + "em");
+  return {
+    fontSize: em(h.size ?? (h.level === 1 ? 1.3 : h.level === 2 ? 1.18 : 1.12)),
+    fontWeight: h.weight,
+    color: titleInk(h.color, paper),
+    textAlign: h.align,
+    borderLeft: h.rule
+      ? em(h.rule) +
+        " solid " +
+        (titleInk(h.rule_color, paper) ?? "currentColor")
+      : undefined,
+    paddingLeft: em(h.inset ?? (h.rule ? 0.5 : undefined)),
+    marginTop: em(h.before),
+    marginBottom: em(h.after),
+  };
+}
+
 export type Part = {
+  heading?: Heading;
   id: number;
   start: number;
   end: number;

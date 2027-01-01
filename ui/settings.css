@@ -58,7 +58,7 @@
 }
 .reader-settings label.setting-range {
   display: grid;
-  grid-template-columns: 42px minmax(0, 1fr) 42px;
+  grid-template-columns: 58px minmax(0, 1fr) 55px;
   gap: 8px;
 }
 .reader-settings output {

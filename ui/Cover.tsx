@@ -13,18 +13,45 @@ const palettes = [
 ];
 // Reuse validated image URLs when a filter unmounts a card.
 // Books without artwork use the illustrated fallback. Loading is a separate state.
-const cache = new Map<number, string>();
+const cache = new Map<number, { book: Data; src: string }>();
+const loading = new Map<number, Promise<string>>();
 let size = 0;
 export function forgetCover(id: number) {
-  size -= cache.get(id)?.length ?? 0;
+  size -= cache.get(id)?.src.length ?? 0;
   cache.delete(id);
+  loading.delete(id);
 }
-function remember(id: number, src: string) {
-  forgetCover(id);
-  cache.set(id, src);
-  size += src.length;
-  while (size > 24 * 1024 * 1024 || cache.size > 192)
-    forgetCover(cache.keys().next().value!);
+
+// Finishing a request warms the cache even if the shelf is currently hidden.
+// Reuse the same request on a quick round trip. An edit invalidates it.
+function loadCover(book: Data) {
+  const id = book.book_id;
+  const current = cache.get(id);
+  if (current?.book === book) return Promise.resolve(current.src);
+  const existing = loading.get(id);
+  if (existing) return existing;
+  const request: Promise<string> = api("get_cover", { book_id: id })
+    .then(async ({ cover }) => {
+      if (!cover) throw Error("未找到封面");
+      if (cover !== current?.src) {
+        const img = new Image();
+        img.src = cover;
+        await img.decode();
+      }
+      if (loading.get(id) === request) {
+        forgetCover(id);
+        cache.set(id, { book, src: cover });
+        size += cover.length;
+        while (size > 24 * 1024 * 1024 || cache.size > 192)
+          forgetCover(cache.keys().next().value!);
+      }
+      return cover;
+    })
+    .finally(() => {
+      if (loading.get(id) === request) loading.delete(id);
+    });
+  loading.set(id, request);
+  return request;
 }
 export default function Cover({ b }: { b: Data }) {
   const id: number = b.book_id;
@@ -32,7 +59,7 @@ export default function Cover({ b }: { b: Data }) {
   const src = b.has_cover
     ? loaded?.id === id
       ? loaded.src
-      : cache.get(id)
+      : cache.get(id)?.src
     : "";
   useEffect(() => {
     if (!b.has_cover) {
@@ -41,25 +68,16 @@ export default function Cover({ b }: { b: Data }) {
       return;
     }
     let alive = true;
-    api("get_cover", { book_id: id })
-      .then(async ({ cover }) => {
-        if (!alive) return;
-        if (!cover) {
-          forgetCover(id);
-          set({ id, src: "" });
-          return;
-        }
-        if (cache.get(id) !== cover) {
-          const img = new Image();
-          img.src = cover;
-          await img.decode();
-        }
-        if (!alive) return;
-        remember(id, cover);
-        set({ id, src: cover });
+    loadCover(b)
+      .then((cover) => {
+        if (alive) set({ id, src: cover });
       })
       .catch(() => {
-        if (alive && !cache.has(id)) set({ id, src: "" });
+        // A failed revalidation must not replace an already decoded image.
+        if (alive)
+          set((old) =>
+            old?.id === id ? old : { id, src: cache.get(id)?.src ?? "" },
+          );
       });
     return () => {
       alive = false;

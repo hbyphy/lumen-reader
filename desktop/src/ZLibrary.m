@@ -54,6 +54,8 @@ static void respond(Reply reply, NSDictionary *value) {
 @property(nonatomic, strong) WKDownload *transfer;
 @property(nonatomic, strong) NSURLSession *fileSession;
 @property(nonatomic) NSUInteger redirects;
+@property(nonatomic) BOOL reportProgress;
+@property(nonatomic, strong) NSProgress *bytes;
 @property(nonatomic, copy) NSString *destination;
 @property(nonatomic, copy) NSString *mime;
 @property(nonatomic) NSUInteger generation;
@@ -321,6 +323,20 @@ static NSDictionary *state(void) {
     [self inspect:0];
 }
 
+// Sample the transfer independently of WebKit's network callbacks. Only two
+// counters cross IPC, never the signed URL, headers or the book contents.
+- (void)sampleBytes:(long long)last total:(long long)previous {
+    if (!self.reply || !self.reportProgress || !self.bytes) return;
+    long long received = MAX(0, self.bytes.completedUnitCount);
+    long long total = MAX(0, self.bytes.totalUnitCount);
+    if (received != last || total != previous)
+        respond(self.reply, @{@"phase":@"downloading", @"received":@(received), @"total":@(total)});
+    __weak LumenSite *weak = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 160 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        [weak sampleBytes:received total:total];
+    });
+}
+
 - (void)download:(WKDownload *)file willPerformHTTPRedirection:(NSHTTPURLResponse *)response
         newRequest:(NSURLRequest *)request decisionHandler:(void (^)(WKDownloadRedirectPolicy))decide {
     if (!self.reply || file != self.transfer) { decide(WKDownloadRedirectPolicyCancel); return; }
@@ -348,8 +364,10 @@ static NSDictionary *state(void) {
     self.web.navigationDelegate = nil;
     [self.web stopLoading];
     __weak LumenSite *weak = self;
+    self.bytes = [NSProgress discreteProgressWithTotalUnitCount:-1];
+    [self sampleBytes:-1 total:-1];
     self.fileSession = [LumenBookTransfer start:next destination:self.destination
-        redirects:self.redirects completion:^(NSDictionary *result) {
+        redirects:self.redirects progress:self.bytes completion:^(NSDictionary *result) {
             [weak finish:result];
         }];
 }
@@ -363,6 +381,8 @@ static NSDictionary *state(void) {
         return;
     }
     self.mime = response.MIMEType ?: @"";
+    self.bytes = file.progress;
+    [self sampleBytes:-1 total:-1];
     done([NSURL fileURLWithPath:self.destination]);
 }
 - (void)downloadDidFinish:(WKDownload *)file {
@@ -455,6 +475,7 @@ void lumen_site_request(NSWindow *window, const char *payload, Reply reply) {
         if (download) { respond(reply,@{@"error":@"请等待当前版本下载完成"}); return; }
         download = task;
         task.destination = input[@"destination"];
+        task.reportProgress = [input[@"reportProgress"] boolValue];
     }
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
     config.websiteDataStore = session;

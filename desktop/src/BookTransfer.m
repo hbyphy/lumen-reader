@@ -36,6 +36,7 @@ NSString *LumenFileError(NSURLResponse *response, BOOL streaming) {
 @property(nonatomic) NSUInteger redirects;
 @property(nonatomic) long long expected;
 @property(nonatomic) long long received;
+@property(nonatomic, strong) NSProgress *progress;
 @end
 
 @implementation LumenBookTransfer
@@ -70,11 +71,13 @@ NSString *LumenFileError(NSURLResponse *response, BOOL streaming) {
 }
 
 + (NSURLSession *)start:(NSURLRequest *)request destination:(NSString *)path
-    redirects:(NSUInteger)redirects completion:(void (^)(NSDictionary *))completion {
+    redirects:(NSUInteger)redirects progress:(NSProgress *)progress
+    completion:(void (^)(NSDictionary *))completion {
     LumenBookTransfer *transfer = [self new];
     transfer.destination = path;
     transfer.completion = completion;
     transfer.redirects = redirects;
+    transfer.progress = progress;
     NSURLSession *session = [NSURLSession sessionWithConfiguration:[self configuration]
         delegate:transfer delegateQueue:nil];
     [[session dataTaskWithRequest:request] resume];
@@ -107,6 +110,7 @@ NSString *LumenFileError(NSURLResponse *response, BOOL streaming) {
         LumenFileError(response, YES) : @"无法确认文件服务器地址";
     if (!self.failure) {
         self.expected = response.expectedContentLength;
+        self.progress.totalUnitCount = self.expected;
         self.mime = response.MIMEType;
         // The Rust adapter supplies a unique, private temporary directory.
         // Never use a file name or a destination from the server.
@@ -121,7 +125,10 @@ NSString *LumenFileError(NSURLResponse *response, BOOL streaming) {
     if (self.failure) return;
     if (data.length > (NSUInteger)(limit - self.received)) self.failure = @"文件超过 64 MiB";
     else if (![self.output writeData:data error:nil]) self.failure = @"无法保存下载文件，请检查可用空间";
-    else self.received += data.length;
+    else {
+        self.received += data.length;
+        self.progress.completedUnitCount = self.received;
+    }
     if (self.failure) [task cancel];
 }
 

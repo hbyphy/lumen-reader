@@ -36,6 +36,7 @@ export const defaults: Data = {
   width: 680,
   indent: 2,
   margin: 42,
+  bottom_margin: 38,
   theme: "paper",
 };
 export const themes: Record<string, typeof palette.paper> = palette;

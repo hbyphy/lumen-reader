@@ -25,7 +25,8 @@ rating 4 0 星级
 size 21 14 字号
 weight 400 100 字重
 width 680 340 栏宽
-margin 40 8 页边距
+margin 42 8 左右边距（像素）
+bottom_margin 38 32 下边距（像素，含页脚）
 indent 2 0 首行缩进
 paragraph 14 0 段间距""".splitlines():
     k, n, lo, d = line.split(" ", 3)
@@ -46,6 +47,7 @@ paragraph 14 0 段间距""".splitlines():
             weight=900,
             width=1200,
             margin=120,
+            bottom_margin=120,
             indent=4,
             paragraph=48,
         ).get(k, 2147483647),
@@ -158,12 +160,15 @@ read = shape(
     "book_id chapter chapter_title:s start end content:s start_paragraph end_paragraph has_more:b next_cursor:c position?"
 )
 part = shape("id start end kind:s target? url?:s alt?:s width? height?")
+part["properties"]["heading"] = shape(
+    "level color?:s align?:s weight? size?:n before?:n after?:n inset?:n rule?:n rule_color?:s"
+)
 read["properties"].update(metadata=book, notes=array(mark), layout=array(part))
 ok = shape("ok:b")
 imp = shape("book_id? duplicate?:b error?:s path?:s")
 impout = shape("book_id? duplicate?:b total?")
 impout["properties"]["items"] = array(imp)
-pref = "immersive pin_toc pin_notes mode turn font weight size line spacing paragraph width margin indent theme color background"
+pref = "immersive pin_toc pin_notes mode turn font weight size line spacing paragraph width margin bottom_margin indent theme color background"
 preferences = obj(
     dict(
         preferences=dict(

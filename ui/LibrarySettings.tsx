@@ -26,7 +26,8 @@ export function libraryPreferences(saved: Data | null): LibraryPrefs {
     prefs.covers = saved.covers;
   if (["book_id", "recent", "title", "rating"].includes(saved.sort))
     prefs.sort = saved.sort;
-  if (typeof saved.shelf === "string") prefs.shelf = saved.shelf;
+  if (typeof saved.shelf === "string")
+    prefs.shelf = saved.shelf === "recent" ? "home" : saved.shelf;
   return prefs;
 }
 

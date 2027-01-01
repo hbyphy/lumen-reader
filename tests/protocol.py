@@ -130,6 +130,28 @@ rich = call("read_range", **source, include_layout=True)
 assert rich == cli("range", "--book-id", str(sample), "--include-layout")
 assert "layout" not in call("read_range", **source)
 assert "evil" not in str(rich) and "javascript:" not in str(rich)
+titles = [p for p in rich["layout"] if p["kind"] == "heading"]
+assert titles[0]["start"] == 0
+assert titles[0]["heading"] == dict(
+    level=1, color="#547064", rule=0.18, rule_color="#284e46", inset=0.5,
+    size=1.12, before=0.75, after=1.0, align="left",
+)
+assert titles[-1]["heading"]["level"] == 2
+# Simulate an existing layout. Only the heading hints should be added.
+with sqlite3.connect(root / "library.sqlite") as db:
+    db.execute("DELETE FROM epub_parts WHERE book=? AND kind='heading'", (sample,))
+    db.execute("UPDATE epub_parts SET destination='' WHERE book=? AND start=-1", (sample,))
+upgraded = call("read_range", **source, include_layout=True)
+assert upgraded["content"] == rich["content"]
+assert [p for p in upgraded["layout"] if p["kind"] != "heading"] == [
+    p for p in rich["layout"] if p["kind"] != "heading"
+]
+assert [p["heading"] for p in upgraded["layout"] if p["kind"] == "heading"] == [
+    p["heading"] for p in titles
+]
+assert cli("range", "--book-id", str(sample), "--include-layout") == upgraded
+assert call("set_reader_preferences", bottom_margin=34)["preferences"]["bottom_margin"] == 34
+assert rpc("tools/call", dict(name="set_reader_preferences", arguments={"bottom_margin": 2}))["isError"]
 links = [p for p in rich["layout"] if p["kind"] == "link"]
 assert len(links) == 5 and rich["content"][links[0]["target"] :].startswith("航海日志")
 assert rich["content"][links[1]["target"] :].startswith("从海湾绕到")

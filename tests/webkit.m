@@ -121,19 +121,32 @@ int main(void) {
         check([NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:NO
             attributes:nil error:nil], @"Private test folder");
         NSString *sample = NSProcessInfo.processInfo.environment[@"TEST_EPUB"];
-        NSArray *routes = @[@"file", @"html", @"short", @"huge", @"expired", @"loop"];
+        NSArray *routes = @[@"file", @"html", @"short", @"huge", @"expired", @"loop", @"sized", @"chunked"];
         if (sample) routes = [routes arrayByAddingObject:@"fixture.epub"];
         for (NSString *route in routes) {
             result = nil;
             download = [LumenSite new];
-            download.reply = reply;
+            NSMutableArray *samples = [NSMutableArray array];
+            download.reportProgress = YES;
+            download.reply = ^(const char *data) {
+                NSDictionary *event = decode(data);
+                if (event[@"phase"]) {
+                    check([event[@"phase"] isEqual:@"downloading"] && event.count == 3, @"Counters only");
+                    [samples addObject:event];
+                } else reply(data);
+            };
             if ([route isEqual:@"loop"]) download.redirects = LumenMaxRedirects;
             NSString *path = [folder stringByAppendingPathComponent:route];
             download.destination = path;
             redirectFixture(download, file,
                 [NSString stringWithFormat:@"https://cdl.ncdn.ec/%@?id=a%%2Fb%%3D&part=2",route]);
             waitUntil(^BOOL{ return result != nil; });
-            if ([route isEqual:@"file"]) {
+            if ([route isEqual:@"sized"] || [route isEqual:@"chunked"]) {
+                NSNumber *total = [route isEqual:@"sized"] ?
+                    @131072 : @0;
+                check([samples containsObject:@{@"phase":@"downloading", @"received":@65536, @"total":total}]
+                    && result[@"mime"], @"Stream byte count with and without a total");
+            } else if ([route isEqual:@"file"]) {
                 check([result[@"mime"] isEqual:@"text/plain"] && result.count == 1 &&
                     [[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil]
                         isEqual:@"海边的一座灯塔。"], @"Anonymous redirected download");
@@ -172,6 +185,6 @@ int main(void) {
         check([result[@"status"] isEqual:@"guest"], @"Logout");
         lumen_account_close();
         check(!session && !login && !search, @"Release session");
-        NSLog(@"PASS inline account, avatar, catalog, covers, download routes, isolated cross-site transfers and logout");
+        NSLog(@"PASS inline account, avatar, catalog, covers, download routes, isolated cross-site transfers, byte progress and logout");
     }
 }

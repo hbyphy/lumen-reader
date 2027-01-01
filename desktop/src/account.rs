@@ -7,6 +7,7 @@ use std::{
     io::Read,
     sync::mpsc,
 };
+use tauri::ipc::{Channel, JavaScriptChannelId};
 
 #[allow(improper_ctypes)]
 unsafe extern "C" {
@@ -18,7 +19,11 @@ unsafe extern "C" {
     fn lumen_account_close();
 }
 
-fn request(window: &tauri::WebviewWindow, payload: Value) -> Result<Value, String> {
+fn request(
+    window: &tauri::WebviewWindow,
+    payload: Value,
+    progress: Option<&Channel<Value>>,
+) -> Result<Value, String> {
     let body = CString::new(payload.to_string()).map_err(|e| e.to_string())?;
     let (tx, rx) = mpsc::channel::<String>();
     let host = window.clone();
@@ -36,8 +41,18 @@ fn request(window: &tauri::WebviewWindow, payload: Value) -> Result<Value, Strin
         })
         .map_err(|e| e.to_string())?;
     // This runs on a Tauri blocking worker, never the AppKit event loop.
-    let data = rx.recv().map_err(|_| "已关闭站点")?;
-    let result: Value = serde_json::from_str(&data).map_err(|_| "未能识别站点响应")?;
+    // A download can deliver samples before its one terminal response.
+    // Other requests (including thumbnails) have independent reply channels.
+    let result = loop {
+        let data = rx.recv().map_err(|_| "已关闭站点")?;
+        let value: Value = serde_json::from_str(&data).map_err(|_| "未能识别站点响应")?;
+        if value["phase"] != "downloading" {
+            break value;
+        }
+        if let Some(channel) = progress {
+            let _ = channel.send(value);
+        }
+    };
     if let Some(error) = result["error"].as_str() {
         return Err(error.to_owned());
     }
@@ -47,6 +62,14 @@ fn request(window: &tauri::WebviewWindow, payload: Value) -> Result<Value, Strin
 pub fn run(window: &tauri::WebviewWindow, lib: &mut Library, args: Value) -> Result<Value, String> {
     let action = args["action"].as_str().unwrap_or_default();
     let download = action == "download";
+    let progress: Option<Channel<Value>> = if download {
+        args["progress"]
+            .as_str()
+            .and_then(|id| id.parse::<JavaScriptChannelId>().ok())
+            .map(|id| id.channel_on(window.as_ref().clone()))
+    } else {
+        None
+    };
     let mut check = args.clone();
     check["action"] = json!(if download { "detail" } else { "link" });
     if action != "search" {
@@ -73,15 +96,19 @@ pub fn run(window: &tauri::WebviewWindow, lib: &mut Library, args: Value) -> Res
         json!({
             "action":action, "home":args["site"], "url":target["url"],
             "ephemeral":std::env::var_os("LUMEN_HOME").is_some(),
-            "destination":path,
+            "destination":path, "reportProgress":progress.is_some(),
             "coverPage":if action=="cover" {args["url"].as_str().unwrap_or_default()} else {""},
             "script":if matches!(action,"cover"|"status"|"logout") {""} else {include_str!("catalog.js")}
         }),
+        progress.as_ref(),
     )?;
     if action == "cover" {
         return Ok(json!({"thumbnail":reply["thumbnail"]}));
     }
     if let Some(path) = path {
+        if let Some(channel) = progress {
+            let _ = channel.send(json!({"phase":"importing"}));
+        }
         let mut data = Vec::new();
         std::fs::File::open(path)
             .and_then(|f| f.take(64 * 1024 * 1024 + 1).read_to_end(&mut data))

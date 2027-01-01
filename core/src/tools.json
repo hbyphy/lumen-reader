@@ -1205,6 +1205,45 @@
               },
               "height": {
                 "type": "integer"
+              },
+              "heading": {
+                "type": "object",
+                "properties": {
+                  "level": {
+                    "type": "integer"
+                  },
+                  "color": {
+                    "type": "string"
+                  },
+                  "align": {
+                    "type": "string"
+                  },
+                  "weight": {
+                    "type": "integer"
+                  },
+                  "size": {
+                    "type": "number"
+                  },
+                  "before": {
+                    "type": "number"
+                  },
+                  "after": {
+                    "type": "number"
+                  },
+                  "inset": {
+                    "type": "number"
+                  },
+                  "rule": {
+                    "type": "number"
+                  },
+                  "rule_color": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "level"
+                ]
               }
             },
             "additionalProperties": false,
@@ -1562,6 +1601,45 @@
               },
               "height": {
                 "type": "integer"
+              },
+              "heading": {
+                "type": "object",
+                "properties": {
+                  "level": {
+                    "type": "integer"
+                  },
+                  "color": {
+                    "type": "string"
+                  },
+                  "align": {
+                    "type": "string"
+                  },
+                  "weight": {
+                    "type": "integer"
+                  },
+                  "size": {
+                    "type": "number"
+                  },
+                  "before": {
+                    "type": "number"
+                  },
+                  "after": {
+                    "type": "number"
+                  },
+                  "inset": {
+                    "type": "number"
+                  },
+                  "rule": {
+                    "type": "number"
+                  },
+                  "rule_color": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "level"
+                ]
               }
             },
             "additionalProperties": false,
@@ -2228,6 +2306,45 @@
               },
               "height": {
                 "type": "integer"
+              },
+              "heading": {
+                "type": "object",
+                "properties": {
+                  "level": {
+                    "type": "integer"
+                  },
+                  "color": {
+                    "type": "string"
+                  },
+                  "align": {
+                    "type": "string"
+                  },
+                  "weight": {
+                    "type": "integer"
+                  },
+                  "size": {
+                    "type": "number"
+                  },
+                  "before": {
+                    "type": "number"
+                  },
+                  "after": {
+                    "type": "number"
+                  },
+                  "inset": {
+                    "type": "number"
+                  },
+                  "rule": {
+                    "type": "number"
+                  },
+                  "rule_color": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "level"
+                ]
               }
             },
             "additionalProperties": false,
@@ -2513,11 +2630,20 @@
             },
             "margin": {
               "type": "integer",
-              "description": "页边距",
+              "description": "左右边距（像素）",
               "examples": [
-                40
+                42
               ],
               "minimum": 8,
+              "maximum": 120
+            },
+            "bottom_margin": {
+              "type": "integer",
+              "description": "下边距（像素，含页脚）",
+              "examples": [
+                38
+              ],
+              "minimum": 32,
               "maximum": 120
             },
             "indent": {
@@ -2694,11 +2820,20 @@
         },
         "margin": {
           "type": "integer",
-          "description": "页边距",
+          "description": "左右边距（像素）",
           "examples": [
-            40
+            42
           ],
           "minimum": 8,
+          "maximum": 120
+        },
+        "bottom_margin": {
+          "type": "integer",
+          "description": "下边距（像素，含页脚）",
+          "examples": [
+            38
+          ],
+          "minimum": 32,
           "maximum": 120
         },
         "indent": {
@@ -2878,11 +3013,20 @@
             },
             "margin": {
               "type": "integer",
-              "description": "页边距",
+              "description": "左右边距（像素）",
               "examples": [
-                40
+                42
               ],
               "minimum": 8,
+              "maximum": 120
+            },
+            "bottom_margin": {
+              "type": "integer",
+              "description": "下边距（像素，含页脚）",
+              "examples": [
+                38
+              ],
+              "minimum": 32,
               "maximum": 120
             },
             "indent": {

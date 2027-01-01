@@ -1,5 +1,6 @@
 //! Convert untrusted EPUB markup to ranges in the same Unicode coordinate system as
 //! highlights. Raw HTML, archive paths and scripts never enter the reading WebView.
+mod headings;
 use super::*;
 use ego_tree::iter::Edge;
 use scraper::{ElementRef, Html, Selector};
@@ -144,12 +145,18 @@ fn element_part(el: ElementRef, path: &str) -> Option<Part> {
     };
     Some(part)
 }
-fn parse_html(path: &str, html: &Html, legacy: bool) -> Section {
+fn parse_html(
+    path: &str,
+    html: &Html,
+    legacy: bool,
+    mut heading_style: impl FnMut(ElementRef) -> Option<String>,
+) -> Section {
     let mut sec = Section::default();
     let Some(body) = html.select(&Selector::parse("body").unwrap()).next() else {
         return sec;
     };
     let mut pending: HashMap<_, Part> = HashMap::new();
+    let mut titles = HashMap::new();
     let mut skip = 0;
     let mut svg = 0;
     for edge in body.traverse() {
@@ -186,6 +193,19 @@ fn parse_html(path: &str, html: &Html, legacy: bool) -> Section {
             continue;
         }
         if !opening {
+            if let Some((start, destination)) = titles.remove(&node.id()) {
+                let end = sec.body.len();
+                if end > start && end - start <= 4096 && !sec.body[start..end].trim().contains('\n')
+                {
+                    sec.parts.push(Part {
+                        start,
+                        end,
+                        kind: "heading",
+                        destination,
+                        ..Part::default()
+                    });
+                }
+            }
             if let Some(mut part) = pending.remove(&node.id()) {
                 part.end = sec.body.len();
                 // v1 had no placeholder for an image-only link.
@@ -264,6 +284,9 @@ fn parse_html(path: &str, html: &Html, legacy: bool) -> Section {
                 ..Part::default()
             });
         }
+        if let Some(style) = heading_style(el) {
+            titles.insert(node.id(), (at, style));
+        }
         if sec.heading.is_empty() && matches!(name, "h1" | "h2" | "h3") {
             sec.heading = el.text().collect::<String>().trim().to_string();
         }
@@ -316,7 +339,7 @@ struct Line {
     start: usize,
 }
 impl Section {
-    fn append(&mut self, index: &mut Index, legacy: bool, number: usize) -> Result<()> {
+    fn append(&mut self, index: &mut Index, offsets_only: bool, number: usize) -> Result<()> {
         let origin = index.offset as usize;
         if self.heading.is_empty() {
             self.heading = format!("第 {number} 节")
@@ -324,7 +347,7 @@ impl Section {
         let mut lines = vec![];
         if !self.body.trim().is_empty() {
             let mut add = |line: &str, heading| -> Result<()> {
-                if legacy {
+                if offsets_only {
                     index.offset += line.chars().count() as i64 + 1;
                 } else {
                     index.line(line, heading)?;
@@ -382,7 +405,18 @@ pub(super) fn dimensions(bytes: &[u8]) -> Result<(usize, usize)> {
     Ok((size.width, size.height))
 }
 
-pub(super) fn parse<R: Read + Seek>(index: &mut Index, file: R, legacy: bool) -> Result<()> {
+pub(super) fn parse<R: Read + Seek>(index: &mut Index, file: R) -> Result<()> {
+    index_epub(index, file, Mode::Import)
+}
+#[derive(PartialEq)]
+enum Mode {
+    Import,        // New book, build the text and layout together.
+    Legacy,        // Before image placeholders, no layout index yet.
+    Headings(i64), // Only add heading ranges to an existing layout.
+}
+fn index_epub<R: Read + Seek>(index: &mut Index, file: R, mode: Mode) -> Result<()> {
+    let legacy = mode == Mode::Legacy;
+    let mut sheets = headings::Sheets::default();
     let mut zip = Archive::open(file)?;
     let xml = zip.text("META-INF/container.xml")?;
     let opf = roxmltree::Document::parse(&xml)?
@@ -392,7 +426,7 @@ pub(super) fn parse<R: Read + Seek>(index: &mut Index, file: R, legacy: bool) ->
         .to_owned();
     let xml = zip.text(&opf)?;
     let doc = roxmltree::Document::parse(&xml)?;
-    if !legacy {
+    if mode == Mode::Import {
         for (tag, key) in [("title", "title"), ("creator", "author")] {
             if let Some(v) = doc
                 .descendants()
@@ -415,7 +449,7 @@ pub(super) fn parse<R: Read + Seek>(index: &mut Index, file: R, legacy: bool) ->
         if let (Some(id), Some(src)) = (n.attribute("id"), n.attribute("href"))
             && let Some(path) = relative(&opf, src)
         {
-            if !legacy
+            if mode == Mode::Import
                 && (id == cover
                     || n.attribute("properties")
                         .unwrap_or("")
@@ -461,7 +495,8 @@ pub(super) fn parse<R: Read + Seek>(index: &mut Index, file: R, legacy: bool) ->
             }
         } else {
             let html = Html::parse_document(&zip.text(path)?);
-            parse_html(path, &html, legacy)
+            let styles = sheets.document(&mut zip, path, &html);
+            parse_html(path, &html, legacy, |el| sheets.heading(el, &styles))
         };
         text_chars += sec
             .body
@@ -470,7 +505,10 @@ pub(super) fn parse<R: Read + Seek>(index: &mut Index, file: R, legacy: bool) ->
             .count();
         images += sec.parts.iter().filter(|p| p.kind == "image").count();
         anchors.insert(format!("{path}#"), index.offset as usize);
-        sec.append(index, legacy, idx + 1)?;
+        sec.append(index, mode != Mode::Import, idx + 1)?;
+        if matches!(mode, Mode::Headings(_)) {
+            sec.parts.retain(|p| p.kind == "heading")
+        }
         for p in sec.parts {
             if p.kind == "anchor" {
                 anchors.entry(p.destination).or_insert(p.start);
@@ -479,6 +517,13 @@ pub(super) fn parse<R: Read + Seek>(index: &mut Index, file: R, legacy: bool) ->
             }
         }
         ensure!(parts.len() + anchors.len() < 1_000_000, "EPUB 标记数量过多");
+    }
+    if let Mode::Headings(len) = mode {
+        // Preserve old illustration IDs, annotations, user-edited metadata and text.
+        // An older text normalization may disagree, in which case keep its layout.
+        if index.offset != len {
+            return Ok(());
+        }
     }
     let mut stmt=index.db.prepare_cached("INSERT INTO epub_parts(book,start,stop,kind,destination,target,alt,width,height) VALUES(?,?,?,?,?,?,?,?,?)")?;
     let mut sizes = HashMap::new();
@@ -538,34 +583,53 @@ pub(super) fn parse<R: Read + Seek>(index: &mut Index, file: R, legacy: bool) ->
             index.metadata("cover", &cover)?;
         }
     }
+    if matches!(mode, Mode::Headings(_)) {
+        return Ok(());
+    }
     // A sentinel also distinguishes a plain EPUB from an unindexed v1 book.
     index.db.execute(
-        "INSERT INTO epub_parts(book,start,stop,kind) VALUES(?,-1,-1,'index')",
+        "INSERT INTO epub_parts(book,start,stop,kind,destination) VALUES(?,-1,-1,'index','headings-v1')",
         [index.book],
     )?;
     Ok(())
 }
 
 pub(crate) fn prepare(db: &Connection, b: i64) -> Result<()> {
-    let missing = || -> Result<Option<i64>> {
-        Ok(db.query_row("SELECT length FROM books WHERE id=?1 AND format='epub' AND NOT EXISTS(SELECT 1 FROM epub_parts WHERE book=?1 AND start=-1)",[b],|r|r.get(0)).optional()?)
+    let missing = || -> Result<Option<Mode>> {
+        Ok(db.query_row("SELECT books.length,p.id FROM books LEFT JOIN epub_parts p ON books.id=p.book AND p.start=-1 WHERE books.id=?1 AND books.format='epub' AND (p.id IS NULL OR p.destination<>'headings-v1')",[b],|r| {
+            let length=r.get(0)?;
+            Ok(if r.get::<_,Option<i64>>(1)?.is_some() {Mode::Headings(length)}else{Mode::Legacy})
+        }).optional()?)
     };
     if missing()?.is_none() {
         return Ok(());
     }
     let tx = rusqlite::Transaction::new_unchecked(db, rusqlite::TransactionBehavior::Immediate)?;
-    if let Some(len) = missing()? {
+    if let Some(mode) = missing()? {
         let file = db.blob_open("main", "books", "original", b, true)?;
         let mut index = Index {
             db,
             book: b,
             offset: 0,
         };
-        parse(&mut index, file, true)?;
-        ensure!(
-            index.offset == len,
-            "原有 EPUB 文字索引不匹配，保留纯文本阅读"
-        );
+        if mode == Mode::Legacy {
+            index_epub(&mut index, file, mode)?;
+            let len: i64 =
+                db.query_row("SELECT length FROM books WHERE id=?", [b], |r| r.get(0))?;
+            ensure!(
+                index.offset == len,
+                "原有 EPUB 文字索引不匹配，保留纯文本阅读"
+            );
+        } else {
+            // Optional enrichment must not take an existing, working layout away.
+            if index_epub(&mut index, file, mode).is_err() {
+                return Ok(());
+            }
+            db.execute(
+                "UPDATE epub_parts SET destination='headings-v1' WHERE book=? AND start=-1",
+                [b],
+            )?;
+        }
     }
     tx.commit()?;
     Ok(())
@@ -581,6 +645,7 @@ pub(crate) fn layout(db: &Connection, b: i64, start: i64, end: i64, cap: i64) ->
         let kind: String = row.get(3)?;
         let mut part = json!({"id":row.get::<_,i64>(0)?,"start":row.get::<_,i64>(1)?,"end":row.get::<_,i64>(2)?,"kind":kind});
         match &*kind {
+            "heading" => part["heading"] = serde_json::from_str(&row.get::<_, String>(4)?)?,
             "image" | "missing" => {
                 part["alt"] = json!(row.get::<_, String>(6)?);
                 part["width"] = json!(row.get::<_, i64>(7)?);

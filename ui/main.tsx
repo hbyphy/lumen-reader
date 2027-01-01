@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import Stats from "./Stats";
+import Home from "./Home";
 import {
   ChartSpline,
   Globe,
@@ -8,10 +9,11 @@ import {
   ShieldCheck,
   Library,
   Heart,
-  Clock3,
+  House,
   BookOpen,
   CheckCheck,
   Bookmark,
+  Pause,
   PanelLeft,
   Settings,
   Plus,
@@ -25,22 +27,14 @@ import {
   X,
   Folder,
   Check,
-  Pause,
 } from "lucide-react";
-import {
-  api,
-  choose,
-  win,
-  Data,
-  comicPage,
-  progressLabel,
-  statuses,
-} from "./api";
+import { api, choose, win, Data, progressLabel, statuses } from "./api";
 import Cover, { forgetCover } from "./Cover";
 import { bookTitle, suggestedTitle, shortAuthor } from "./bookTitle";
 import Reader from "./ReadingView";
 import Sources from "./Sources";
-import Online, { useDownloads } from "./Online";
+import Online from "./Online";
+import { DownloadProgress, useDownloads } from "./Downloads";
 import LibrarySettings, {
   libraryAppearance,
   libraryPreferences,
@@ -50,8 +44,8 @@ import LibrarySettings, {
 import "./style.css";
 const logo = new URL("./lumen.png", import.meta.url).href;
 const nav = [
+  ["home", "主页", House],
   ["all", "全部图书", Library],
-  ["recent", "最近阅读", Clock3],
   ["favorite", "我的收藏", Heart],
   ["reading", "在读", BookOpen],
   ["unread", "待读", Bookmark],
@@ -80,18 +74,7 @@ function App({ initial }: { initial: LibraryPrefs }) {
     libraryScroll.current?.scrollTo(0, 0);
   }, [key]);
   const [backup, backupPanel] = useState(false),
-    [restore, restorePath] = useState(""),
-    [history, records] = useState<Data[]>([]);
-  useEffect(() => {
-    if (key !== "recent" || reading) return;
-    let active = true;
-    api("list_history", { limit: 100 }).then((r) => {
-      if (active) records(r.items);
-    });
-    return () => {
-      active = false;
-    };
-  }, [key, reading]);
+    [restore, restorePath] = useState("");
   const [hits, H] = useState<Data[]>(),
     [rev, V] = useState(0);
   useEffect(() => {
@@ -135,8 +118,13 @@ function App({ initial }: { initial: LibraryPrefs }) {
       active = false;
     };
   }, [shelves, key, books]);
-  const load = () =>
-    api("list_books", { limit: 50000 }).then((v) => set(v.items));
+  // A slow pre-import snapshot must not replace a newer list after a download.
+  const lastLoad = useRef(0);
+  const load = async () => {
+    const turn = ++lastLoad.current;
+    const v = await api("list_books", { limit: 50000 });
+    if (turn === lastLoad.current) set(v.items);
+  };
   const downloads = useDownloads(load);
   const update = async (b: Data, v: Data) => {
     await api("update_book", { book_id: b.book_id, ...v });
@@ -242,13 +230,11 @@ function App({ initial }: { initial: LibraryPrefs }) {
   const match = (b: Data, k: string) =>
     k === "all" ||
     (k.startsWith("s:") && members?.key === k && members.ids.has(b.book_id)) ||
-    (k === "recent"
-      ? b.recent > 0
-      : k === "favorite"
-        ? b.favorite
-        : k.startsWith("c:")
-          ? b.category === k.slice(2)
-          : b.status === k);
+    (k === "favorite"
+      ? b.favorite
+      : k.startsWith("c:")
+        ? b.category === k.slice(2)
+        : b.status === k);
   const needle = q.trim().toLowerCase();
   const rows = books
     .filter(
@@ -260,11 +246,9 @@ function App({ initial }: { initial: LibraryPrefs }) {
           )),
     )
     .sort((a, b) =>
-      key === "recent"
-        ? b.recent - a.recent
-        : sort === "title"
-          ? bookTitle(a).localeCompare(bookTitle(b), "zh")
-          : b[sort] - a[sort],
+      sort === "title"
+        ? bookTitle(a).localeCompare(bookTitle(b), "zh")
+        : b[sort] - a[sort],
     );
   const title = nav.find((n) => n[0] === key)?.[1] || key.slice(2);
   const read = (b: Data) =>
@@ -326,19 +310,25 @@ function App({ initial }: { initial: LibraryPrefs }) {
                         >
                           <Globe />
                           在线书库
+                          {downloads.active && key !== "online" && (
+                            <DownloadProgress row={downloads.active} compact />
+                          )}
                         </button>
                         <h5>阅读状态</h5>
                       </>
                     )}
                     <button
+                      data-shelf={k}
                       className={"nav " + (key === k ? "active" : "")}
                       onClick={() => navigate(k)}
                     >
                       <Icon />
                       {label}
-                      <small>
-                        {books.filter((b) => match(b, k)).length || ""}
-                      </small>
+                      {k !== "home" && (
+                        <small>
+                          {books.filter((b) => match(b, k)).length || ""}
+                        </small>
+                      )}
                     </button>
                   </React.Fragment>
                 ))}
@@ -430,6 +420,11 @@ function App({ initial }: { initial: LibraryPrefs }) {
               >
                 <Settings />
               </button>
+              {!side && key !== "home" && (
+                <button title="主页" onClick={() => navigate("home")}>
+                  <House />
+                </button>
+              )}
               <div className="grow h-full" data-tauri-drag-region="" />
               {key === "online" ? (
                 <button onClick={() => navigate("all")} title="返回本地书库">
@@ -441,6 +436,9 @@ function App({ initial }: { initial: LibraryPrefs }) {
                   {!side && (
                     <button title="在线书库" onClick={() => navigate("online")}>
                       <Globe />
+                      {downloads.active && (
+                        <DownloadProgress row={downloads.active} compact />
+                      )}
                     </button>
                   )}
                   <label className="find">
@@ -459,25 +457,35 @@ function App({ initial }: { initial: LibraryPrefs }) {
                           );
                       }}
                       value={q}
-                      onChange={(e) => filter(e.target.value)}
+                      onChange={(e) => {
+                        if (key === "home") go("all");
+                        filter(e.target.value);
+                      }}
                     />
                   </label>
-                  <div className="seg">
-                    <button
-                      title="网格"
-                      className={!list ? "on" : ""}
-                      onClick={() => changeLibrary({ list: false })}
-                    >
-                      <LayoutGrid />
+                  {key === "home" ? (
+                    <button title="全部图书" onClick={() => navigate("all")}>
+                      <Library />
+                      全部图书
                     </button>
-                    <button
-                      title="列表"
-                      className={list ? "on" : ""}
-                      onClick={() => changeLibrary({ list: true })}
-                    >
-                      <List />
-                    </button>
-                  </div>
+                  ) : (
+                    <div className="seg">
+                      <button
+                        title="网格"
+                        className={!list ? "on" : ""}
+                        onClick={() => changeLibrary({ list: false })}
+                      >
+                        <LayoutGrid />
+                      </button>
+                      <button
+                        title="列表"
+                        className={list ? "on" : ""}
+                        onClick={() => changeLibrary({ list: true })}
+                      >
+                        <List />
+                      </button>
+                    </div>
+                  )}
                 </>
               )}
               <button
@@ -490,13 +498,20 @@ function App({ initial }: { initial: LibraryPrefs }) {
               </button>
             </header>
             <section className="scroll grow" ref={libraryScroll}>
-              {key === "online" ? (
-                <Online
-                  manage={() => manageSources([])}
-                  managing={!!sourcePaths}
-                  downloads={downloads}
-                  read={read}
+              <Online
+                visible={key === "online"}
+                manage={() => manageSources([])}
+                managing={!!sourcePaths}
+                downloads={downloads}
+                read={read}
+                books={books}
+              />
+              {key === "online" ? null : key === "home" ? (
+                <Home
                   books={books}
+                  read={read}
+                  info={show}
+                  library={() => navigate("all")}
                 />
               ) : key === "stats" ? (
                 <Stats books={books} read={read} />
@@ -522,19 +537,15 @@ function App({ initial }: { initial: LibraryPrefs }) {
                     <button onClick={() => (multi ? reset() : mode(true))}>
                       {multi ? "完成" : "选择"}
                     </button>
-                    {key !== "recent" && (
-                      <select
-                        value={sort}
-                        onChange={(e) =>
-                          changeLibrary({ sort: e.target.value })
-                        }
-                      >
-                        <option value="book_id">添加时间</option>
-                        <option value="recent">最近阅读</option>
-                        <option value="title">书名</option>
-                        <option value="rating">评分</option>
-                      </select>
-                    )}
+                    <select
+                      value={sort}
+                      onChange={(e) => changeLibrary({ sort: e.target.value })}
+                    >
+                      <option value="book_id">添加时间</option>
+                      <option value="recent">上次打开时间</option>
+                      <option value="title">书名</option>
+                      <option value="rating">评分</option>
+                    </select>
                   </div>
                   {!rows.length &&
                     !(key.startsWith("s:") && members?.key !== key) && (
@@ -616,33 +627,6 @@ function App({ initial }: { initial: LibraryPrefs }) {
                       </div>
                     ))}
                   </div>
-                  {key === "recent" && (
-                    <>
-                      <h3 className="mt-10 mb-4">阅读历史</h3>
-                      {history.map((h, i) => {
-                        const b = books.find((b) => b.book_id === h.book_id);
-                        return (
-                          b && (
-                            <button
-                              className="nav"
-                              key={i}
-                              onClick={() => read({ ...b, pos: h.start })}
-                            >
-                              <span className="truncate" title={b.title}>
-                                {bookTitle(b)}
-                              </span>
-                              <small>
-                                {new Date(h.stamp).toLocaleString()}　·　
-                                {b.format === "cbz"
-                                  ? "第 " + comicPage(b, h.start) + " 页"
-                                  : h.start + " 字"}
-                              </small>
-                            </button>
-                          )
-                        );
-                      })}
-                    </>
-                  )}
                 </div>
               )}
             </section>

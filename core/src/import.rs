@@ -232,7 +232,7 @@ fn store(db: &mut Connection, path: &Path, format: &str, mut tmp: File) -> Resul
     if format == "cbz" {
         comic::parse(&mut index, tmp)?
     } else if format == "epub" {
-        epub::parse(&mut index, tmp, false)?
+        epub::parse(&mut index, tmp)?
     } else {
         index.plain(tmp, format != "txt")?
     }
