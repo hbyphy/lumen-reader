@@ -12,6 +12,7 @@ if [[ "$HOME" != *" "* ]]; then
 fi
 cargo build --locked --release -p lumen-core
 python3 tests/protocol.py target/release
+python3 tests/comics.py --check target/release/lumen
 npm run tauri -- build --bundles app
 mkdir -p release
 app="release/Lumen Reader.app"

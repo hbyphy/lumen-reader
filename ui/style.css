@@ -1199,3 +1199,112 @@ h3 .epub-subheading {
 .reader .navigation input {
   height: 22px;
 }
+.reader {
+  --reference: #183ecf;
+}
+.reader[data-dark] {
+  --reference: #a6caff;
+}
+.reader article .note-ref {
+  color: var(--reference);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.reader article .note-ref:hover,
+.reader article .showing-note {
+  text-decoration: underline;
+  background: transparent;
+}
+.note-bubble {
+  --tint-amount: 68%;
+  --note-tint: #d5b462;
+  --edge: #70532238;
+  position: fixed;
+  inset: auto;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: #f0e1b9;
+  overflow: visible;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 32px));
+  min-width: 135px;
+  box-shadow: 0 12px 32px #281e1028;
+  z-index: 10;
+}
+.note-bubble[aria-busy="true"] {
+  opacity: 0;
+}
+.reader[data-dark] .note-bubble {
+  background: #393937;
+  --tint-amount: 82%;
+  --note-tint: #ebdec7;
+  --edge: #ffffff25;
+}
+@supports (color: color-mix(in srgb, red, blue)) {
+  .reader .note-bubble,
+  .reader[data-dark] .note-bubble {
+    background: color-mix(
+      in srgb,
+      var(--note-paper) var(--tint-amount),
+      var(--note-tint)
+    );
+  }
+}
+.note-bubble::backdrop {
+  background: transparent;
+}
+.note-bubble::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: var(--tip);
+  width: 13px;
+  height: 13px;
+  border-top: 1px solid var(--edge);
+  border-left: 1px solid var(--edge);
+  transform: translateX(-50%) rotate(45deg);
+  background: inherit;
+}
+.note-bubble.above::before {
+  top: auto;
+  bottom: -7px;
+  transform: translateX(-50%) rotate(225deg);
+}
+.note-bubble section {
+  padding: 1em 2.1em 1em 1em;
+}
+.note-bubble p {
+  outline: none;
+  user-select: text;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  line-height: 1.42;
+  max-height: 32vh;
+  max-height: round(down, 32vh, 1lh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+}
+.note-bubble p span {
+  color: var(--reference);
+}
+.note-bubble button.primary {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  padding: 0;
+  width: 31px;
+  height: 31px;
+  border-radius: 50%;
+  background: #ffffff42;
+  color: inherit;
+  box-shadow: 0 1px 4px #36281516;
+}
+.note-bubble button.primary:hover {
+  background: #ffffff75;
+}
+.note-bubble button.primary:focus:not(:focus-visible) {
+  outline: none;
+}

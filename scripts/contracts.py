@@ -59,7 +59,8 @@ for k, d in dict(
     immersive="隐藏阅读工具栏",
     pin_toc="固定目录",
     pin_notes="固定批注",
-    include_layout="返回 EPUB 插图编号、链接和排版范围，默认关闭",
+    comic_folder="将指定文件夹中的图片按自然顺序作为一本 CBZ 漫画导入",
+    include_layout="返回 EPUB 或 CBZ 插图编号、链接和排版范围，默认关闭",
     include_metadata="附带元数据",
     include_notes="附带笔记",
     favorite="收藏",
@@ -211,12 +212,12 @@ add("get_book", "books info", "读取元数据", book, "book_id")
 add(
     "get_illustration",
     "illustration",
-    "获取可见 EPUB 插图的 data URL，编号来自 include_layout",
+    "获取可见 EPUB 或 CBZ 插图的 data URL，编号来自 include_layout",
     shape("image:s"),
     "book_id id",
 )
 add("get_cover", "books cover", "读取封面", shape("cover:s"), "book_id")
-add("import_book", "books import", "导入文件或目录", impout, "path", "", "write")
+add("import_book", "books import", "导入图书、CBZ 或目录", impout, "path", "comic_folder", "write")
 add(
     "update_book",
     "books update",

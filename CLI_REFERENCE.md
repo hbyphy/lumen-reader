@@ -23,7 +23,7 @@
 
 ## lumen illustration
 
-获取可见 EPUB 插图的 data URL，编号来自 include_layout · read
+获取可见 EPUB 或 CBZ 插图的 data URL，编号来自 include_layout · read
 
 **book_id**（必填）图书编号 · **id**（必填）标注或插图编号 · **agent**独立Agent标识
 
@@ -39,9 +39,9 @@
 
 ## lumen books import
 
-导入文件或目录 · write
+导入图书、CBZ 或目录 · write
 
-**path**（必填）本地路径 · **agent**独立Agent标识
+**path**（必填）本地路径 · **comic_folder**将指定文件夹中的图片按自然顺序作为一本 CBZ 漫画导入 · **agent**独立Agent标识
 
     lumen books import --path "/tmp/book.txt" --json
 
@@ -73,7 +73,7 @@
 
 按章节读取 · read
 
-**book_id**（必填）图书编号 · **chapter**（必填）章节序号 · **end_chapter**最后一章 · **start**全书起点（含） · **end**全书终点（不含） · **start_paragraph**章内首段（含章标题） · **end_paragraph**章内末段 · **sentence**首段内句序 · **max_characters**字符上限，默认4000 · **max_tokens**估算预算，每字符按一个token · **cursor**上页游标 · **include_metadata**附带元数据 · **include_notes**附带笔记 · **include_layout**返回 EPUB 插图编号、链接和排版范围，默认关闭 · **agent**独立Agent标识
+**book_id**（必填）图书编号 · **chapter**（必填）章节序号 · **end_chapter**最后一章 · **start**全书起点（含） · **end**全书终点（不含） · **start_paragraph**章内首段（含章标题） · **end_paragraph**章内末段 · **sentence**首段内句序 · **max_characters**字符上限，默认4000 · **max_tokens**估算预算，每字符按一个token · **cursor**上页游标 · **include_metadata**附带元数据 · **include_notes**附带笔记 · **include_layout**返回 EPUB 或 CBZ 插图编号、链接和排版范围，默认关闭 · **agent**独立Agent标识
 
     lumen read --book-id 1 --chapter 1 --json
 
@@ -81,7 +81,7 @@
 
 按字符、段落或句子读取 · read
 
-**book_id**（必填）图书编号 · **start**全书起点（含） · **end**全书终点（不含） · **start_paragraph**章内首段（含章标题） · **end_paragraph**章内末段 · **sentence**首段内句序 · **max_characters**字符上限，默认4000 · **max_tokens**估算预算，每字符按一个token · **cursor**上页游标 · **include_metadata**附带元数据 · **include_notes**附带笔记 · **include_layout**返回 EPUB 插图编号、链接和排版范围，默认关闭 · **agent**独立Agent标识
+**book_id**（必填）图书编号 · **start**全书起点（含） · **end**全书终点（不含） · **start_paragraph**章内首段（含章标题） · **end_paragraph**章内末段 · **sentence**首段内句序 · **max_characters**字符上限，默认4000 · **max_tokens**估算预算，每字符按一个token · **cursor**上页游标 · **include_metadata**附带元数据 · **include_notes**附带笔记 · **include_layout**返回 EPUB 或 CBZ 插图编号、链接和排版范围，默认关闭 · **agent**独立Agent标识
 
     lumen range --book-id 1 --json
 

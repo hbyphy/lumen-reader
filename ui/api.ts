@@ -8,8 +8,15 @@ export const choose = (kind: string) => invoke<string[]>("choose", { kind });
 export const fonts = () => invoke<string[]>("fonts");
 export const fontWeights = (family: string) =>
   invoke<number[]>("font_weights", { family });
-export const pct = (b: Data) =>
-  b.status === "finished" ? 100 : Math.floor((b.pos * 100) / b.length);
+// A CBZ page occupies one image placeholder and one newline in the text index.
+export const comicPage = (b: Data, pos: number) =>
+  Math.min(b.length / 2, Math.floor(pos / 2) + 1);
+export function progressLabel(b: Data) {
+  if (b.status === "finished") return "100%";
+  if (b.format === "cbz")
+    return (b.recent ? comicPage(b, b.pos) : 0) + " / " + b.length / 2 + " 页";
+  return Math.floor((b.pos * 100) / b.length) + "%";
+}
 export const statuses: Record<string, string> = {
   unread: "待读",
   reading: "在读",

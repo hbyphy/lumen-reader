@@ -1,4 +1,5 @@
 import { zoomKey } from "./zoom";
+import { isNoteMarker } from "./Footnote";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUpRight, X, ZoomIn, ZoomOut } from "lucide-react";
 import { api, Data, openWeb } from "./api";
@@ -17,10 +18,10 @@ export type Part = {
 
 export type Detail =
   | { kind: "image"; src: string; alt: string; link?: Part }
-  | { kind: "note"; target: number; text: string }
+  | { kind: "note"; target: number; anchor: HTMLElement; label: string }
   | { kind: "external"; url: string };
 
-type Action = (p: Part | Detail) => void;
+type Action = (p: Part | Detail, anchor?: HTMLElement, label?: string) => void;
 
 function Illustration({
   book,
@@ -103,7 +104,7 @@ function Illustration({
       }}
       onClick={(e) => {
         e.stopPropagation();
-        if (link?.kind === "note") activate(link);
+        if (link?.kind === "note") activate(link, e.currentTarget, part.alt);
         else if (src) activate({ kind: "image", src, alt, link });
       }}
     >
@@ -155,9 +156,24 @@ export function richLine(
       (p) => (p.kind === "image" || p.kind === "missing") && p.start === v,
     );
     if (next === v && !pictures.length) return null;
-    const link = active.find((p) =>
+    let link = active.find((p) =>
       ["link", "external", "note"].includes(p.kind),
     );
+    const marker = link
+      ? chars
+          .slice(Math.max(0, link.start - start), link.end - start)
+          .join("")
+          .trim()
+      : "";
+    // Many older Chinese EPUBs use ordinary anchors with numbered labels.
+    if (
+      link?.kind === "link" &&
+      (isNoteMarker(marker) ||
+        (active.some((p) => p.kind === "sup") &&
+          /^[0-9０-９]{1,5}$/.test(marker)))
+    ) {
+      link = { ...link, kind: "note" };
+    }
     const pictureLink =
       link ??
       parts.find(
@@ -175,7 +191,9 @@ export function richLine(
           : "跳转到书内位置";
     const content = (
       <span
-        className={active.map((p) => "epub-" + p.kind).join(" ")}
+        className={active
+          .map((p) => "epub-" + (p.id === link?.id ? link.kind : p.kind))
+          .join(" ")}
         style={h ? { backgroundColor: h.color, color: "#302e27" } : undefined}
       >
         {label}
@@ -198,17 +216,21 @@ export function richLine(
           <a
             role="link"
             tabIndex={0}
-            title={title}
-            className="epub-anchor"
+            title={link.kind === "note" ? undefined : title}
+            aria-haspopup={link.kind === "note" ? "dialog" : undefined}
+            className={
+              "epub-anchor" + (link.kind === "note" ? " note-ref" : "")
+            }
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              if (!window.getSelection()?.toString()) activate(link);
+              if (!window.getSelection()?.toString())
+                activate(link, e.currentTarget, marker);
             }}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
-                activate(link);
+                activate(link, e.currentTarget, marker);
               }
             }}
           >
@@ -225,12 +247,10 @@ export function richLine(
 export function EpubDetail({
   detail,
   close,
-  go,
   activate,
 }: {
-  detail: Detail;
+  detail: Exclude<Detail, { kind: "note" }>;
   close: () => void;
-  go: (target: number) => void;
   activate: Action;
 }) {
   const [scale, setScale] = useState(1);
@@ -266,13 +286,7 @@ export function EpubDetail({
   return (
     <dialog
       ref={dialog}
-      aria-label={
-        detail.kind === "image"
-          ? "查看插图"
-          : detail.kind === "note"
-            ? "脚注"
-            : "外部链接"
-      }
+      aria-label={detail.kind === "image" ? "查看插图" : "外部链接"}
       className={"epub-detail " + (detail.kind === "image" ? "lightbox" : "")}
       onCancel={close}
       onClick={(e) => {
@@ -333,34 +347,24 @@ export function EpubDetail({
       ) : (
         <section>
           <div className="row">
-            <strong className="grow">
-              {detail.kind === "note" ? "脚注" : "打开外部链接？"}
-            </strong>
+            <strong className="grow">打开外部链接？</strong>
             <button title="关闭" onClick={close}>
               <X />
             </button>
           </div>
-          <p>{detail.kind === "note" ? detail.text : detail.url}</p>
+          <p>{detail.url}</p>
           <div className="row justify-end">
-            {detail.kind === "note" ? (
-              <button className="primary" onClick={() => go(detail.target)}>
-                前往注释
-              </button>
-            ) : (
-              <>
-                <button onClick={close}>取消</button>
-                <button
-                  className="primary row"
-                  onClick={async () => {
-                    await openWeb(detail.url);
-                    close();
-                  }}
-                >
-                  在浏览器打开
-                  <ArrowUpRight />
-                </button>
-              </>
-            )}
+            <button onClick={close}>取消</button>
+            <button
+              className="primary row"
+              onClick={async () => {
+                await openWeb(detail.url);
+                close();
+              }}
+            >
+              在浏览器打开
+              <ArrowUpRight />
+            </button>
           </div>
         </section>
       )}

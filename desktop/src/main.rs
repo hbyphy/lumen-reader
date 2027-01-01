@@ -32,7 +32,7 @@ async fn choose(kind: String) -> Vec<String> {
             .map(|f| vec![f]),
         _ => {
             dialog
-                .add_filter("图书", &["epub", "txt", "md", "markdown"])
+                .add_filter("图书", &["epub", "cbz", "txt", "md", "markdown"])
                 .pick_files()
                 .await
         }

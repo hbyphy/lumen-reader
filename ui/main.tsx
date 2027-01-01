@@ -18,6 +18,7 @@ import {
   LayoutGrid,
   List,
   FolderPlus,
+  Images,
   Ellipsis,
   Star,
   X,
@@ -26,10 +27,18 @@ import {
   Check,
   Pause,
 } from "lucide-react";
-import { api, choose, win, Data, pct, statuses } from "./api";
+import {
+  api,
+  choose,
+  win,
+  Data,
+  comicPage,
+  progressLabel,
+  statuses,
+} from "./api";
 import Cover, { forgetCover } from "./Cover";
 import { bookTitle, suggestedTitle, shortAuthor } from "./bookTitle";
-import Reader from "./Reader";
+import Reader from "./ReadingView";
 import Sources from "./Sources";
 import "./style.css";
 const nav = [
@@ -124,36 +133,45 @@ function App() {
     if ("cover_path" in v) forgetCover(b.book_id);
     await load();
   };
-  async function imports(paths: string[]) {
+  const [folders, offer] = useState<string[]>([]);
+  async function imports(paths: string[], comic = false) {
     const configs = paths.filter((p) => /\.json$/i.test(p));
     if (configs.length) manageSources(configs);
     paths = paths.filter((p) => !/\.json$/i.test(p));
     if (!paths.length) return;
     wait(true);
+    const empty: string[] = [];
+    let reason = "";
     let n = 0,
       d = 0,
       f = 0;
     try {
       for (const path of paths) {
         try {
-          const r = await api("import_book", { path });
+          const r = await api("import_book", { path, comic_folder: comic });
+          if (r.items?.length === 0) empty.push(path);
           for (const v of r.items || [r]) {
             if (v.error) f++;
             else if (v.duplicate) d++;
             else n++;
           }
-        } catch {
+        } catch (error) {
+          reason = String(error);
           f++;
         }
       }
       await load();
-      note(
-        "已导入 " +
-          n +
-          " 本" +
-          (d ? " · 重复 " + d : "") +
-          (f ? " · 失败 " + f : ""),
-      );
+      if (empty.length) offer(empty);
+      if (n || d || f)
+        note(
+          paths.length === 1 && reason
+            ? reason
+            : "已导入 " +
+                n +
+                " 本" +
+                (d ? " · 重复 " + d : "") +
+                (f ? " · 失败 " + f : ""),
+        );
       go("all");
     } finally {
       wait(false);
@@ -341,6 +359,17 @@ function App() {
                 <FolderPlus />
                 导入文件夹
               </button>
+              <button
+                className="nav"
+                title="将文件夹内的图片合成一本漫画"
+                disabled={busy}
+                onClick={() =>
+                  choose("folder").then((paths) => imports(paths, true))
+                }
+              >
+                <Images />
+                漫画文件夹
+              </button>
             </aside>
           )}
           <main>
@@ -443,7 +472,7 @@ function App() {
                             ? "没有符合条件的图书"
                             : "从第一本书开始"}
                         </h3>
-                        <p>拖放 TXT、EPUB、Markdown 或文件夹到这里</p>
+                        <p>拖放 TXT、EPUB、Markdown、CBZ 或图片文件夹到这里</p>
                         <button
                           className="primary"
                           onClick={() => choose("file").then(imports)}
@@ -481,12 +510,14 @@ function App() {
                               {shortAuthor(b.author)}
                             </small>
                             {!list &&
-                              (b.pos > 0 || b.status === "finished") && (
+                              (b.pos > 0 ||
+                                b.status === "finished" ||
+                                (b.format === "cbz" && b.recent > 0)) && (
                                 <small
                                   className="read-percent"
                                   title="阅读进度"
                                 >
-                                  {pct(b)}%
+                                  {progressLabel(b)}
                                 </small>
                               )}
                           </div>
@@ -495,7 +526,7 @@ function App() {
                           <>
                             <small>{b.format.toUpperCase()}</small>
                             <small>
-                              {statuses[b.status]} · {pct(b)}%
+                              {statuses[b.status]} · {progressLabel(b)}
                             </small>
                           </>
                         )}
@@ -529,7 +560,9 @@ function App() {
                               </span>
                               <small>
                                 {new Date(h.stamp).toLocaleString()}　·　
-                                {h.start} 字
+                                {b.format === "cbz"
+                                  ? "第 " + comicPage(b, h.start) + " 页"
+                                  : h.start + " 字"}
                               </small>
                             </button>
                           )
@@ -929,6 +962,31 @@ function App() {
                   : "从书库移除"}
               </button>
             )}
+          </div>
+        </div>
+      )}
+      {!!folders.length && (
+        <div className="shade" onMouseDown={() => offer([])}>
+          <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
+            <h3>作为漫画导入？</h3>
+            <p>
+              {folders.length === 1
+                ? "「" + folders[0].split("/").pop() + "」里"
+                : "有 " + folders.length + " 个文件夹里"}
+              没有找到图书文件。可以按文件名顺序读取其中的图片（含子文件夹），每个文件夹合成一本漫画。
+            </p>
+            <div className="row justify-end">
+              <button onClick={() => offer([])}>取消</button>
+              <button
+                className="primary"
+                onClick={() => {
+                  offer([]);
+                  imports(folders, true);
+                }}
+              >
+                导入漫画
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -250,6 +250,11 @@ impl Library {
         if op == "import_book" {
             let p = PathBuf::from(s(a, "path"));
             ensure!(p.exists(), "E_NOT_FOUND: 路径不存在");
+            if a["comic_folder"] == true {
+                let res = import::comic::folder(&mut self.db, &p)?;
+                self.put("rev", &json!(now()))?;
+                return Ok(res);
+            }
             if p.is_dir() {
                 let mut list = vec![];
                 for entry in walkdir::WalkDir::new(&p) {
@@ -261,7 +266,7 @@ impl Library {
                                 .unwrap_or_default()
                                 .to_string_lossy()
                                 .to_lowercase(),
-                            "md" | "markdown" | "epub" | "txt"
+                            "md" | "markdown" | "epub" | "txt" | "cbz"
                         )
                     {
                         continue;
@@ -278,7 +283,9 @@ impl Library {
             self.put("rev", &json!(now()))?;
             return Ok(res);
         }
-        if matches!(op, "read_range" | "read_chapter") && a["include_layout"] == true {
+        if (matches!(op, "read_range" | "read_chapter") && a["include_layout"] == true)
+            || (op == "get_comic_pages" && self.human)
+        {
             import::epub::prepare(&self.db, num(a, "book_id", 0))?;
         }
         let tx = if op.starts_with("get_")
@@ -384,6 +391,7 @@ impl Library {
                     "DELETE FROM settings WHERE key=?",
                     [format!("display_title:{b}")],
                 )?;
+                db.execute("DELETE FROM settings WHERE key=?", [format!("comic:{b}")])?;
                 for k in ["current", "selection", "jump"] {
                     if num(&self.val(k), "book_id", 0) == b {
                         db.execute("DELETE FROM settings WHERE key=?", [k])?;
@@ -408,6 +416,8 @@ impl Library {
                 ensure!(b > 0, "缺少 book_id");
                 Ok(v["items"][0].clone())
             }
+            "get_comic_pages" if self.human => import::comic::pages(self, b),
+            "set_comic_view" if self.human => import::comic::set_view(self, b, &a["view"]),
             "get_illustration" => import::epub::illustration(db, b, id, max),
             "get_cover" => Ok(
                 json!({"cover":db.query_row("SELECT cover FROM books WHERE id=?",[b],|r|r.get::<_,String>(0))?}),
@@ -460,7 +470,12 @@ impl Library {
                             )?;
                         }
                         let secs = num(a, "seconds", 0).clamp(0, 60);
-                        let diff = if a["visit"] == true {
+                        // Store the page and in-page scroll position in the same transaction.
+                        // Image placeholders aren't words read.
+                        let diff = if let Some(view) = a.get("comic_view") {
+                            import::comic::set_view(self, b, view)?;
+                            0
+                        } else if a["visit"] == true {
                             0
                         } else {
                             (x - old).clamp(0, 4096)

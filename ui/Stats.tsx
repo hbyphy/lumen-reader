@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Award, ChevronLeft, ChevronRight } from "lucide-react";
-import { Data, api, pct } from "./api";
+import { Data, api, progressLabel } from "./api";
 import Cover from "./Cover";
 import { bookTitle } from "./bookTitle";
 const dateKey = (d: Date) =>
@@ -205,7 +205,7 @@ export default function Stats({
           <b className="truncate" title={current.title}>
             {bookTitle(current)}
           </b>
-          <span className="ml-auto">{pct(current)}%</span>
+          <span className="ml-auto">{progressLabel(current)}</span>
           <ChevronRight />
         </button>
       )}

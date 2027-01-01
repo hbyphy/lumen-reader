@@ -349,7 +349,7 @@ impl Section {
     }
 }
 
-fn dimensions(bytes: &[u8]) -> Result<(usize, usize)> {
+pub(super) fn dimensions(bytes: &[u8]) -> Result<(usize, usize)> {
     let size = imagesize::blob_size(bytes)?;
     ensure!(
         size.width > 0 && size.height > 0 && size.width.saturating_mul(size.height) <= 48_000_000,
@@ -385,6 +385,8 @@ pub(super) fn parse<R: Read + Seek>(index: &mut Index, file: R, legacy: bool) ->
         .and_then(|n| n.attribute("content"))
         .unwrap_or("cover");
     let mut items = HashMap::new();
+    let mut raster = std::collections::HashSet::new();
+    let mut has_cover = false;
     for n in doc.descendants().filter(|n| n.has_tag_name("item")) {
         if let (Some(id), Some(src)) = (n.attribute("id"), n.attribute("href"))
             && let Some(path) = relative(&opf, src)
@@ -397,20 +399,52 @@ pub(super) fn parse<R: Read + Seek>(index: &mut Index, file: R, legacy: bool) ->
                 && let Ok(img) = zip.get(&path, 8 * MIB).and_then(|v| image(&v))
             {
                 index.metadata("cover", &img)?;
+                has_cover = true;
+            }
+            if matches!(
+                n.attribute("media-type"),
+                Some("image/jpeg" | "image/png" | "image/webp" | "image/gif")
+            ) {
+                raster.insert(id);
             }
             items.insert(id, path);
         }
     }
     let mut parts = Vec::new();
     let mut anchors = HashMap::new();
+    let mut text_chars = 0;
+    let mut images = 0;
+    let rtl = doc.descendants().any(|n| {
+        n.has_tag_name("spine") && n.attribute("page-progression-direction") == Some("rtl")
+    });
     for (idx, id) in doc
         .descendants()
         .filter_map(|n| n.attribute("idref"))
         .enumerate()
     {
         let Some(path) = items.get(id) else { continue };
-        let html = Html::parse_document(&zip.text(path)?);
-        let mut sec = parse_html(path, &html, legacy);
+        let mut sec = if raster.contains(id) {
+            Section {
+                body: "\u{fffc}".to_owned(),
+                parts: vec![Part {
+                    kind: "image",
+                    destination: path.clone(),
+                    start: 0,
+                    end: "\u{fffc}".len(),
+                    ..Part::default()
+                }],
+                ..Section::default()
+            }
+        } else {
+            let html = Html::parse_document(&zip.text(path)?);
+            parse_html(path, &html, legacy)
+        };
+        text_chars += sec
+            .body
+            .chars()
+            .filter(|c| !c.is_whitespace() && *c != '\u{fffc}')
+            .count();
+        images += sec.parts.iter().filter(|p| p.kind == "image").count();
         anchors.insert(format!("{path}#"), index.offset as usize);
         sec.append(index, legacy, idx + 1)?;
         for p in sec.parts {
@@ -424,6 +458,8 @@ pub(super) fn parse<R: Read + Seek>(index: &mut Index, file: R, legacy: bool) ->
     }
     let mut stmt=index.db.prepare_cached("INSERT INTO epub_parts(book,start,stop,kind,destination,target,alt,width,height) VALUES(?,?,?,?,?,?,?,?,?)")?;
     let mut sizes = HashMap::new();
+    let auto = images > 0 && (text_chars == 0 || (images >= 3 && text_chars <= images * 6));
+    let mut first_page = None;
     for mut p in parts {
         let mut target = None;
         if matches!(p.kind, "link" | "note") {
@@ -438,7 +474,10 @@ pub(super) fn parse<R: Read + Seek>(index: &mut Index, file: R, legacy: bool) ->
                 zip.get(&p.destination, 8 * MIB)
                     .and_then(|bytes| {
                         let size = dimensions(&bytes)?;
-                        image(&bytes)?;
+                        image_type(&bytes)?;
+                        if auto && !legacy && !has_cover && first_page.is_none() {
+                            first_page = Some(image(&bytes)?);
+                        }
                         Ok(size)
                     })
                     .ok()
@@ -465,6 +504,12 @@ pub(super) fn parse<R: Read + Seek>(index: &mut Index, file: R, legacy: bool) ->
             p.width,
             p.height
         ])?;
+    }
+    if sizes.values().any(Option::is_some) {
+        comic::initial(index, auto, rtl)?;
+        if let Some(cover) = first_page {
+            index.metadata("cover", &cover)?;
+        }
     }
     // A sentinel also distinguishes a plain EPUB from an unindexed v1 book.
     index.db.execute(

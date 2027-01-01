@@ -318,7 +318,7 @@
   {
     "name": "get_illustration",
     "cli": "illustration",
-    "description": "获取可见 EPUB 插图的 data URL，编号来自 include_layout",
+    "description": "获取可见 EPUB 或 CBZ 插图的 data URL，编号来自 include_layout",
     "level": "read",
     "inputSchema": {
       "type": "object",
@@ -421,7 +421,7 @@
   {
     "name": "import_book",
     "cli": "books import",
-    "description": "导入文件或目录",
+    "description": "导入图书、CBZ 或目录",
     "level": "write",
     "inputSchema": {
       "type": "object",
@@ -431,6 +431,13 @@
           "description": "本地路径",
           "examples": [
             "/tmp/book.txt"
+          ]
+        },
+        "comic_folder": {
+          "type": "boolean",
+          "description": "将指定文件夹中的图片按自然顺序作为一本 CBZ 漫画导入",
+          "examples": [
+            true
           ]
         },
         "agent": {
@@ -974,7 +981,7 @@
         },
         "include_layout": {
           "type": "boolean",
-          "description": "返回 EPUB 插图编号、链接和排版范围，默认关闭",
+          "description": "返回 EPUB 或 CBZ 插图编号、链接和排版范围，默认关闭",
           "examples": [
             true
           ]
@@ -1332,7 +1339,7 @@
         },
         "include_layout": {
           "type": "boolean",
-          "description": "返回 EPUB 插图编号、链接和排版范围，默认关闭",
+          "description": "返回 EPUB 或 CBZ 插图编号、链接和排版范围，默认关闭",
           "examples": [
             true
           ]

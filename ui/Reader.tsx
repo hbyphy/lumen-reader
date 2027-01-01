@@ -1,10 +1,12 @@
 import { bookTitle } from "./bookTitle";
 import { pageTurn, Turn } from "./pageTurn";
+import Footnote from "./Footnote";
 import { richLine, Detail, EpubDetail, Part } from "./Epub";
 import { flushSync } from "react-dom";
 import { useState, useEffect, useRef, useLayoutEffect, useMemo } from "react";
 import {
   Pin,
+  Images,
   X as CloseIcon,
   PanelTopClose,
   ChevronsLeft,
@@ -30,7 +32,9 @@ export default function Reader({
   book,
   close,
   rev,
+  showImages,
 }: {
+  showImages?: (pos: number) => void;
   rev: number;
   book: Data;
   close: () => void;
@@ -301,7 +305,7 @@ export default function Reader({
     setTarget(to.pos);
     jump(to.pos, true, to);
   }
-  async function activate(part: Part | Detail) {
+  function activate(part: Part | Detail, anchor?: HTMLElement, label = "") {
     window.clearTimeout(clickTimer.current);
     if ("src" in part) {
       showDetail(part);
@@ -310,17 +314,9 @@ export default function Reader({
     if (part.kind === "external" && part.url)
       showDetail({ kind: "external", url: part.url });
     else if (part.kind === "note" && part.target != null) {
-      const at = part.target;
-      const result = await call("read_range", {
-        start: at,
-        max_characters: 1200,
-      });
-      const lines = (result.content as string).trim().split("\n");
-      const text =
-        lines[0].length < 8 && lines.length > 1
-          ? lines.slice(0, 2).join(" ")
-          : lines[0];
-      showDetail({ kind: "note", text, target: at });
+      if (anchor)
+        showDetail({ kind: "note", target: part.target, anchor, label });
+      else follow(part.target);
     } else if (part.kind === "link" && part.target != null) follow(part.target);
   }
   const layout: Part[] = chunk?.layout ?? [];
@@ -865,10 +861,15 @@ export default function Reader({
     };
   });
   const [paper, ink] = themes[prefs.theme] || themes.paper;
+  const background: string = prefs.background || paper;
+  const [r, g, b] = (background.match(/[\da-f]{2}/gi) || []).map((v) =>
+    parseInt(v, 16),
+  );
   return (
     <main
       className={"reader " + (hidden ? "immersed" : "")}
       data-occluded={occluded || undefined}
+      data-dark={r * 0.3 + g * 0.6 + b * 0.1 < 125 || undefined}
       onClickCapture={(e) => {
         if (
           setting &&
@@ -879,7 +880,7 @@ export default function Reader({
           S(false);
       }}
       style={{
-        background: prefs.background || paper,
+        background,
         color: prefs.color || ink,
       }}
     >
@@ -921,6 +922,11 @@ export default function Reader({
               <ChevronDown />
             </button>
           </div>
+          {showImages && (
+            <button title="漫画阅读" onClick={() => showImages(cur.current)}>
+              <Images />
+            </button>
+          )}
           <button
             title="搜索"
             onClick={() => {
@@ -1338,13 +1344,22 @@ export default function Reader({
           )}
         </div>
       </div>
-      {detail && (
-        <EpubDetail
-          detail={detail}
+      {detail?.kind === "note" ? (
+        <Footnote
+          note={detail}
+          book={id}
+          background={background}
           close={() => showDetail(undefined)}
           go={follow}
-          activate={activate}
         />
+      ) : (
+        detail && (
+          <EpubDetail
+            detail={detail}
+            close={() => showDetail(undefined)}
+            activate={activate}
+          />
+        )
       )}
       {trail.length > 0 && !sel && !detail && (
         <button

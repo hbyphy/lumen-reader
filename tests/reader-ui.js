@@ -88,6 +88,88 @@ async function run() {
   await until(disabled, "Saved source settings");
   find(close).click();
   await until(() => !find(close), "Close saved sources");
+  const openComic = async (n) => {
+    const sel = '[data-book-id="' + n + '"]';
+    await until(() => find(sel), "Missing comic");
+    find(sel).click();
+    await until(
+      () => find(".comic-page img")?.naturalWidth,
+      "Comic did not open",
+    );
+  };
+  const press = async (s) => {
+    const el = find(s);
+    if (!el) throw Error("Missing " + s);
+    el.click();
+    await pause(140);
+  };
+  const comicKey = async (key, metaKey = false) => {
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key, metaKey, cancelable: true }),
+    );
+    await pause(120);
+  };
+  const comicClose = '.comic [title="返回书库"]';
+  await openComic(10);
+  await press(".comic-nav .seg button:nth-child(2)");
+  if (find(".comic-number").textContent !== "1 / 6")
+    throw Error("Cover should stand alone");
+  await press('.comic-nav [title="下一页"]');
+  await until(
+    () => find('[data-page="3"] img')?.naturalWidth,
+    "Missing page pair",
+  );
+  const x = (n) => find('[data-page="' + n + '"]').getBoundingClientRect().left;
+  if (x(2) >= x(3)) throw Error("Left-to-right order");
+  await press(".comic-dir");
+  if (x(2) <= x(3)) throw Error("Manga page order");
+  await comicKey("ArrowLeft");
+  if (find(".comic-number").textContent !== "4 / 6")
+    throw Error("Double-width page");
+  await comicKey("+", true);
+  if (!find(".comic-stage.magnified")) throw Error("Comic zoom");
+  await comicKey("0", true);
+  await comicKey("i");
+  if (!find(".comic.quiet")) throw Error("Comic immersion");
+  await comicKey("i");
+  await press(".comic-nav .seg button:nth-child(3)");
+  await comicKey("End");
+  await until(() => find('[data-page="6"] img')?.naturalWidth, "Strip end");
+  const strip = find(".comic-stage");
+  strip.scrollTop += 216;
+  await pause(250);
+  const scrollTop = strip.scrollTop;
+  await press(comicClose);
+  await until(
+    () => find('[data-book-id="10"] .read-percent')?.textContent === "6 / 6 页",
+    "Comic progress should show pages",
+  );
+  await openComic(10);
+  if (
+    !find(".comic-strip") ||
+    Math.abs(scrollTop - find(".comic-stage").scrollTop) > 2
+  )
+    throw Error("Strip position lost");
+  await press(comicClose);
+  await openComic(11);
+  if (!find(".comic-dir").textContent.includes("右至左"))
+    throw Error("EPUB direction");
+  await press('[title="图文阅读"]');
+  await until(() => find('[title="漫画阅读"]'), "EPUB text switch");
+  await press('[title="漫画阅读"]');
+  await until(() => find(comicClose), "Switch back to comic");
+  await press(".comic-nav .seg button:nth-child(3)");
+  await comicKey("End");
+  if (find(".comic-number").textContent !== "2 / 2")
+    throw Error("Short last page is unreachable");
+  await comicKey("ArrowLeft");
+  if (find(".comic-number").textContent !== "1 / 2")
+    throw Error("Cannot return from short last page");
+  await press(comicClose);
+  await until(() => find(card), "Return to library");
+  import.meta.hot?.send("test:result", {
+    text: "Comic pages, RTL, zoom, strip resume and EPUB mode passed",
+  });
   const label = () => find(card + " .caption b");
   const name = label().textContent;
   const full =
@@ -424,8 +506,25 @@ async function run() {
   await pause(300);
   const origin = geometry();
   await click(".epub-note");
-  if (!find("dialog p")?.textContent.includes("闪光间隔"))
-    throw Error("No footnote");
+  const bubble = find(".note-bubble").getBoundingClientRect();
+  const reference = find(".epub-note").getBoundingClientRect();
+  if (
+    bubble.left < 0 ||
+    bubble.right > innerWidth ||
+    bubble.top < 0 ||
+    bubble.bottom > innerHeight ||
+    bubble.top < reference.bottom
+  )
+    throw Error("Misplaced note");
+  await click(".note-bubble");
+  if (find(".note-bubble")) throw Error("Footnote dismissal");
+  verify(origin, "Dismiss note");
+  await click(".epub-note");
+  if (
+    find("dialog p")?.textContent.trim() !==
+    "〔1〕 灯塔的闪光间隔可以帮助水手确认航标。"
+  )
+    throw Error("Missing or duplicated footnote content");
   // The highlight can expire when WebKit throttles timers in the background.
   // Check the actual saved position, target text and visible viewport instead.
   function arrived(text) {
@@ -456,7 +555,7 @@ async function run() {
   await click(".epub-image[title^='书中插图']");
   await click('dialog [title="打开图片链接"]');
   if (!arrived("最后一班船")) throw Error("Image link missing");
-  return "PASS · 24 shelf switches · book sources · shelf titles · 23 geometry checks · typography · keyboard · 4 page effects · EPUB";
+  return "PASS · 24 shelf switches · book sources · local comics · footnotes · shelf titles · 23 geometry checks · typography · keyboard · 4 page effects · EPUB";
 }
 run()
   .then((message) => report(message))

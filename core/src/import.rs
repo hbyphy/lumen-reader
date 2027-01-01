@@ -1,3 +1,4 @@
+pub(super) mod comic;
 pub(super) mod epub;
 use super::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -10,7 +11,7 @@ use std::{
     sync::LazyLock,
 };
 
-pub fn image(data: &[u8]) -> Result<String> {
+fn image_type(data: &[u8]) -> Result<&'static str> {
     ensure!(data.len() <= 8_388_608, "封面不能超过 8 MiB");
     let typ = if data.starts_with(b"\x89PNG") {
         "png"
@@ -23,6 +24,10 @@ pub fn image(data: &[u8]) -> Result<String> {
     } else {
         bail!("仅支持 PNG、JPEG、WebP 或 GIF 图片")
     };
+    Ok(typ)
+}
+pub fn image(data: &[u8]) -> Result<String> {
+    let typ = image_type(data)?;
     Ok(format!("data:image/{typ};base64,{}", STANDARD.encode(data)))
 }
 static HEADING: LazyLock<Regex> = LazyLock::new(|| {
@@ -179,15 +184,19 @@ pub fn add(db: &mut Connection, path: &Path) -> Result<Value> {
         .to_string_lossy()
         .to_lowercase();
     ensure!(
-        matches!(&format[..], "txt" | "md" | "markdown" | "epub"),
+        matches!(&format[..], "txt" | "md" | "markdown" | "epub" | "cbz"),
         "格式不支持"
     );
     ensure!(path.metadata()?.len() < 1_000_000_000, "文件超过 1 GB");
     ensure!(path.is_file(), "文件不存在");
-    let mut f = File::open(path)?;
-    let mut h = Sha256::new();
+    let f = File::open(path)?;
     let mut tmp = tempfile::tempfile()?;
-    let size = std::io::copy(&mut f, &mut tmp)?;
+    std::io::copy(&mut f.take(1_000_000_000), &mut tmp)?;
+    store(db, path, &format, tmp)
+}
+fn store(db: &mut Connection, path: &Path, format: &str, mut tmp: File) -> Result<Value> {
+    let size = tmp.metadata()?.len();
+    let mut h = Sha256::new();
     ensure!(size > 0 && size < 1_000_000_000, "文件为空或超过 1 GB");
     tmp.rewind()?;
     std::io::copy(&mut tmp, &mut h)?;
@@ -199,7 +208,13 @@ pub fn add(db: &mut Connection, path: &Path) -> Result<Value> {
     }) {
         return Ok(json!({"book_id":id,"duplicate":true}));
     }
-    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let stem = (if path.is_dir() {
+        path.file_name()
+    } else {
+        path.file_stem()
+    })
+    .unwrap_or_default()
+    .to_string_lossy();
     let (title, author) = stem.split_once(" - ").unwrap_or((&stem, ""));
     tx.execute("INSERT INTO books(digest,title,author,format,original,created) VALUES(?,?,?,?,zeroblob(?),?)",params![digest,title,author,format,size,now()])?;
     let book = tx.last_insert_rowid();
@@ -214,7 +229,9 @@ pub fn add(db: &mut Connection, path: &Path) -> Result<Value> {
         book,
         offset: 0,
     };
-    if format == "epub" {
+    if format == "cbz" {
+        comic::parse(&mut index, tmp)?
+    } else if format == "epub" {
         epub::parse(&mut index, tmp, false)?
     } else {
         index.plain(tmp, format != "txt")?
