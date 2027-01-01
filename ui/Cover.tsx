@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, Data } from "./api";
+import { localRead, Data } from "./api";
 import { bookTitle, shortAuthor } from "./bookTitle";
 const palettes = [
   ["#24394b", "#f8dfae", "#cc8865", "#162735"],
@@ -12,7 +12,7 @@ const palettes = [
   ["#e1d8c6", "#394951", "#92a4a7", "#4a6269"],
 ];
 // Reuse validated image URLs when a filter unmounts a card.
-// Books without artwork use the illustrated fallback. Loading is a separate state.
+// Keep the last decoded image visible during revalidation.
 const cache = new Map<number, { book: Data; src: string }>();
 const loading = new Map<number, Promise<string>>();
 let size = 0;
@@ -30,7 +30,7 @@ function loadCover(book: Data) {
   if (current?.book === book) return Promise.resolve(current.src);
   const existing = loading.get(id);
   if (existing) return existing;
-  const request: Promise<string> = api("get_cover", { book_id: id })
+  const request: Promise<string> = localRead("get_cover", { book_id: id }, 3000)
     .then(async ({ cover }) => {
       if (!cover) throw Error("未找到封面");
       if (cover !== current?.src) {
@@ -68,19 +68,20 @@ export default function Cover({ b }: { b: Data }) {
       return;
     }
     let alive = true;
-    loadCover(b)
-      .then((cover) => {
+    let retry: number | undefined;
+    const fetch = async () => {
+      try {
+        const cover = await loadCover(b);
         if (alive) set({ id, src: cover });
-      })
-      .catch(() => {
-        // A failed revalidation must not replace an already decoded image.
-        if (alive)
-          set((old) =>
-            old?.id === id ? old : { id, src: cache.get(id)?.src ?? "" },
-          );
-      });
+      } catch {
+        if (alive && retry === undefined && !cache.has(id))
+          retry = window.setTimeout(fetch, 400);
+      }
+    };
+    void fetch();
     return () => {
       alive = false;
+      clearTimeout(retry);
     };
   }, [b, id]);
   const title = bookTitle(b);
@@ -88,7 +89,7 @@ export default function Cover({ b }: { b: Data }) {
     [bg, ink, mid, deep] = palettes[i];
   return (
     <div className="cover" style={{ background: bg, color: ink }}>
-      {src === undefined ? null : src ? (
+      {src ? (
         <img alt="" src={src} />
       ) : (
         <>

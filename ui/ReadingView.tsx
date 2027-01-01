@@ -1,6 +1,6 @@
 import { useEffect, useState, useLayoutEffect } from "react";
-import { api, Data, controls, readerColors } from "./api";
-import Reader from "./Reader";
+import { api, Data, controls, localRead, readerColors } from "./api";
+import Reader, { Opening } from "./Reader";
 import ComicReader, { ComicPage } from "./ComicReader";
 
 type Manifest = { pages: ComicPage[]; view: Data | null; enabled: boolean };
@@ -20,6 +20,7 @@ export default function ReadingView({
   const [hidden, hide] = useState(openImmersive);
   const [pos, move] = useState(book.pos);
   const [failure, fail] = useState("");
+  const [attempt, retry] = useState(0);
   const archive = book.format === "cbz",
     epub = book.format === "epub";
   const loading = !initialPrefs || ((epub || archive) && !state && !failure);
@@ -34,7 +35,7 @@ export default function ReadingView({
   }, []);
   useEffect(() => {
     let active = true;
-    api("get_reader_preferences")
+    localRead("get_reader_preferences", {}, 1800)
       .then((r) => {
         if (active) setInitialPrefs(r.preferences ?? {});
       })
@@ -42,7 +43,7 @@ export default function ReadingView({
         if (active) setInitialPrefs({});
       });
     if (archive || epub)
-      api("get_comic_pages", { book_id: book.book_id })
+      localRead("get_comic_pages", { book_id: book.book_id })
         .then((r) => {
           if (active) set(r as Manifest);
         })
@@ -52,28 +53,31 @@ export default function ReadingView({
     return () => {
       active = false;
     };
-  }, [book.book_id, archive, epub]);
-  if (loading)
+  }, [book.book_id, archive, epub, attempt]);
+  if (loading || unavailable) {
+    const colors = initialPrefs && readerColors(initialPrefs);
     return (
       <main
-        aria-busy="true"
+        aria-busy={loading}
         aria-label="正在打开图书"
         style={{
-          background: archive
-            ? "#17191b"
-            : initialPrefs
-              ? readerColors(initialPrefs).paper
-              : undefined,
+          background: archive ? "#17191b" : colors?.paper,
+          color: archive ? "#edecea" : colors?.ink,
         }}
-      />
-    );
-  if (unavailable)
-    return (
-      <main className="comic-loading">
-        {failure || "没有可读图片"}
-        <button onClick={close}>返回书库</button>
+      >
+        <Opening
+          book={book}
+          close={close}
+          error={unavailable ? failure || "没有可读图片" : ""}
+          retry={() => {
+            set(undefined);
+            fail("");
+            retry((n) => n + 1);
+          }}
+        />
       </main>
     );
+  }
   const change = (
     enabled: boolean,
     position: number,

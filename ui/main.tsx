@@ -125,7 +125,18 @@ function App({ initial }: { initial: LibraryPrefs }) {
     const v = await api("list_books", { limit: 50000 });
     if (turn === lastLoad.current) set(v.items);
   };
-  const downloads = useDownloads(load);
+  const downloads = useDownloads((book) => {
+    if (book?.book_id) {
+      // Don't allow an older in-flight snapshot to remove the new book.
+      ++lastLoad.current;
+      set((old) =>
+        old.some((item) => item.book_id === book.book_id)
+          ? old
+          : [book, ...old],
+      );
+    }
+    void load().catch(() => note("已入库，书库列表暂未刷新"));
+  });
   const update = async (b: Data, v: Data) => {
     await api("update_book", { book_id: b.book_id, ...v });
     if ("cover_path" in v) forgetCover(b.book_id);

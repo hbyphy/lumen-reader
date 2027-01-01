@@ -29,6 +29,7 @@ import {
   controls,
   Data,
   api,
+  localRead,
   win,
   defaults,
   readerColors,
@@ -37,6 +38,33 @@ import {
 import ReaderSettings, { fontStyle } from "./ReaderSettings";
 import { zoomKey, minSize, maxSize } from "./zoom";
 const length = (v: string) => Array.from(v).length;
+export function Opening({
+  book,
+  close,
+  error,
+  retry,
+}: {
+  book: Data;
+  close: () => void;
+  error: string;
+  retry: () => void;
+}) {
+  return (
+    <div className="book-opening">
+      <strong>{bookTitle(book)}</strong>
+      <span role="status">{error || "正在打开图书…"}</span>
+      <div className="row">
+        <button onClick={close}>返回书库</button>
+        {error && (
+          <button className="primary" onClick={retry}>
+            重试
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function Reader({
   book,
   close,
@@ -65,6 +93,7 @@ export default function Reader({
   const [query, Q] = useState(""),
     [results, H] = useState<Data[]>([]),
     [search, A] = useState(false);
+  const [readError, setReadError] = useState("");
   const [marks, M] = useState<Data[]>([]),
     [right, B] = useState(false),
     [tab, U] = useState("note"),
@@ -370,6 +399,7 @@ export default function Reader({
     motion.current = null;
     settle.current = Date.now() + 200;
     const ticket = ++seq.current;
+    setReadError("");
     cur.current = x;
     X(x);
     if (visit) {
@@ -377,22 +407,32 @@ export default function Reader({
       save(0, true);
     }
     const args = {
+      book_id: id,
       start: restore?.origin ?? Math.max(0, x - 6500),
       max_characters: 24000,
     };
     const read =
       book.format === "epub" && !layoutError
-        ? call("read_range", { ...args, include_layout: true }).catch(() => {
-            setLayoutError(true);
-            return call("read_range", args);
-          })
-        : call("read_range", args);
-    read.then((r) => {
-      if (ticket === seq.current) {
-        returning.current = restore ?? null;
-        C(r);
-      }
-    });
+        ? localRead("read_range", { ...args, include_layout: true }).catch(
+            (error) => {
+              if (ticket !== seq.current) throw error;
+              setLayoutError(true);
+              return localRead("read_range", args);
+            },
+          )
+        : localRead("read_range", args);
+    read
+      .then((r) => {
+        if (ticket === seq.current) {
+          returning.current = restore ?? null;
+          C(r);
+        }
+      })
+      .catch((error) => {
+        if (ticket !== seq.current) return;
+        if (chunk) throw error;
+        setReadError("暂时无法读取正文");
+      });
   }
   const preferenceQueue = useRef(Promise.resolve());
   const revision = useRef(0);
@@ -1119,6 +1159,14 @@ export default function Reader({
           className="flex flex-col grow min-w-0 text-pane"
           onClick={() => S(false)}
         >
+          {!chunk && (
+            <Opening
+              book={book}
+              close={close}
+              error={readError}
+              retry={() => jump(pos, false)}
+            />
+          )}
           <div
             className="grow min-h-0 flex justify-center reading-surface"
             onPointerDown={grab}
@@ -1128,6 +1176,7 @@ export default function Reader({
             onLostPointerCapture={release}
             onClick={tap}
             style={{
+              display: chunk ? undefined : "none",
               paddingTop: paged ? 6 : Math.min(prefs.margin, 38),
               paddingInline: prefs.margin,
               paddingBottom: prefs.bottom_margin - footer,

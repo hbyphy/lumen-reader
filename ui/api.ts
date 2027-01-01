@@ -5,6 +5,22 @@ export const win = getCurrentWindow();
 export type Data = Record<string, any>;
 export const api = (op: string, args: Data = {}) =>
   invoke<Data>("run", { op, args });
+
+// Bound local reads only. Expiring a wait doesn't cancel native work, so
+// never use this to time out or repeat an import, a write or a download.
+export function localRead(
+  op: "get_cover" | "get_comic_pages" | "get_reader_preferences" | "read_range",
+  args: Data,
+  ms = 6000,
+) {
+  let timer: number;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = window.setTimeout(() => reject(Error("读取超时")), ms);
+  });
+  return Promise.race([api(op, args), deadline]).finally(() =>
+    clearTimeout(timer),
+  );
+}
 export const choose = (kind: string) => invoke<string[]>("choose", { kind });
 export const fonts = () => invoke<string[]>("fonts");
 export const fontWeights = (family: string) =>

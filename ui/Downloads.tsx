@@ -35,6 +35,55 @@ type Transfer = {
 };
 export const pending = (row: Transfer) => !row.bookId && !row.error;
 
+// A revision notification can reach the shelf before the original command
+// replies. Reconcile a slow acknowledgement against the local edition index.
+// "editions" checks the saved site, edition ID and book digest, with no HTTP.
+export function downloadEdition(
+  run: typeof api,
+  site: string,
+  book: Edition,
+  report: (next: Sample) => void,
+) {
+  const edition = { url: book.url, name: book.name, format: book.format };
+  let timer: number | undefined;
+  let stopped = false;
+  return new Promise<Data>((resolve, reject) => {
+    const check = async () => {
+      try {
+        const { items } = await run("source_zlibrary", {
+          action: "editions",
+          site,
+          items: [edition],
+        });
+        const book_id = items[0]?.book_id;
+        if (!stopped && book_id) {
+          const book = await run("get_book", { book_id });
+          resolve({ book_id, book });
+          return;
+        }
+      } catch {
+        // The original request still owns failure reporting.
+      }
+      if (!stopped) timer = window.setTimeout(check, 3000);
+    };
+    const progress = new Channel<Sample>((sample) => {
+      if (stopped) return;
+      report(sample);
+      if (sample.phase === "importing" && timer === undefined)
+        timer = window.setTimeout(check, 1500);
+    });
+    run("source_zlibrary", {
+      action: "download",
+      site,
+      ...edition,
+      progress,
+    }).then(resolve, reject);
+  }).finally(() => {
+    stopped = true;
+    clearTimeout(timer);
+  });
+}
+
 function size(bytes: number) {
   if (bytes < 1024) return bytes + " B";
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(0) + " KB";
@@ -85,7 +134,7 @@ export function DownloadProgress({
 }
 
 // Session-only. Navigating away does not cancel a transfer.
-export function useDownloads(reload: () => Promise<void>) {
+export function useDownloads(imported: (book?: Data) => void) {
   const [rows, setRows] = useState<Transfer[]>([]);
   const running = useRef(new Set<string>());
   async function add(
@@ -107,19 +156,10 @@ export function useDownloads(reload: () => Promise<void>) {
       );
     try {
       const r = await request(progress.publish);
-      progress.publish({ phase: "importing" });
-      // A refresh error must never cause the user to download the file twice.
-      try {
-        await reload();
-      } catch {
-        update({
-          bookId: r.book_id,
-          duplicate: r.duplicate,
-          error: "已入库，书库列表暂未刷新",
-        });
-        return;
-      }
+      // Publish completion and the committed row together. A list refresh
+      // must neither hold the queue open nor turn a success into a retry.
       update({ bookId: r.book_id, duplicate: r.duplicate });
+      imported(r.book);
     } catch (e) {
       update({ error: String(e) });
     } finally {
@@ -128,14 +168,7 @@ export function useDownloads(reload: () => Promise<void>) {
   }
   function download(site: string, b: Edition) {
     return add(b.url, b.name, { phase: "connecting" }, (report) =>
-      api("source_zlibrary", {
-        action: "download",
-        site,
-        url: b.url,
-        name: b.name,
-        format: b.format,
-        progress: new Channel<Sample>(report),
-      }),
+      downloadEdition(api, site, b, report),
     );
   }
   async function pick() {

@@ -4,6 +4,17 @@ use serde_json::Value;
 #[cfg(target_os = "macos")]
 mod account;
 
+// An import is already committed. Return the same row used by the shelf so
+// the reader needn't wait for another full snapshot. Enrichment is optional.
+fn receipt(lib: &mut Library, mut result: Value) -> Value {
+    if let Some(id) = result["book_id"].as_i64()
+        && let Ok(book) = lib.call("get_book", &serde_json::json!({"book_id": id}))
+    {
+        result["book"] = book;
+    }
+    result
+}
+
 #[tauri::command]
 async fn run(window: tauri::WebviewWindow, op: String, args: Value) -> Result<Value, String> {
     if window.label() != "main" {
@@ -18,9 +29,18 @@ async fn run(window: tauri::WebviewWindow, op: String, args: Value) -> Result<Va
                 Some("account" | "status" | "verify" | "cover" | "logout" | "search" | "download")
             )
         {
-            return account::run(&window, &mut lib, args);
+            let download = args["action"] == "download";
+            let result = account::run(&window, &mut lib, args)?;
+            return Ok(if download {
+                receipt(&mut lib, result)
+            } else {
+                result
+            });
         }
         let result = lib.call(&op, &args).map_err(|e| e.to_string())?;
+        if op == "import_book" || (op == "source_zlibrary" && args["action"] == "download") {
+            return Ok(receipt(&mut lib, result));
+        }
         #[cfg(target_os = "macos")]
         if (op == "source_zlibrary" && args["action"] == "configure") || op == "restore_library" {
             account::close(&window)?;
@@ -149,7 +169,12 @@ fn open_web(url: String) -> Result<(), String> {
     Ok(())
 }
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Keep local JSON commands off WebKit's fetch queue on macOS. Progress,
+    // final responses, cover art and reader calls all use native messages.
+    #[cfg(target_os = "macos")]
+    let builder = builder.invoke_system(include_str!("native-ipc.js"));
+    builder
         .invoke_handler(tauri::generate_handler![
             run,
             choose,
@@ -160,4 +185,31 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .expect("Lumen Reader");
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn committed_book_is_readable_without_a_shelf_refresh() {
+    use serde_json::json;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sample.txt");
+    std::fs::write(&path, "第一章 灯塔\n海边起雾了。").unwrap();
+    let mut db = Library::at(dir.path().to_owned(), true).unwrap();
+    for duplicate in [false, true] {
+        let result = db.call("import_book", &json!({"path":path})).unwrap();
+        let saved = receipt(&mut db, result);
+        let book = &saved["book"];
+        assert_eq!(saved["duplicate"], duplicate);
+        assert_eq!(book["book_id"], saved["book_id"]);
+        assert_eq!(book["pos"], 0);
+        // The first read uses its own connection just like the desktop app.
+        let mut reader = Library::at(dir.path().to_owned(), true).unwrap();
+        let page = reader
+            .call(
+                "read_range",
+                &json!({"book_id":book["book_id"],"start":book["pos"]}),
+            )
+            .unwrap();
+        assert!(page["content"].as_str().unwrap().contains("海边起雾了"));
+    }
 }

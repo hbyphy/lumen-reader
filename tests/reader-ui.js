@@ -3,6 +3,7 @@ import { suggestedTitle, shortAuthor } from "../ui/bookTitle";
 import { pageTurn } from "../ui/pageTurn";
 import { catalog } from "../ui/catalog";
 import { api } from "../ui/api";
+import { downloadEdition } from "../ui/Downloads";
 import { noteGroups } from "../ui/endnotes";
 window.addEventListener("error", (e) => report(e.message));
 const find = (s) => document.querySelector(s);
@@ -103,6 +104,36 @@ async function run() {
     text: "Restored sidebar, view, sort and independent library appearance after reload",
   });
   await until(() => artwork()?.naturalWidth, "Missing test cover");
+  // Lose the original completion, but allow local edition lookup after
+  // commit. The transfer must complete without another download or list.
+  let starts = 0;
+  let finish;
+  const edition = { name: "样书", url: "/book/21/sample", format: "EPUB" };
+  const phases = [];
+  const transfer = downloadEdition(
+    (op, args) => {
+      if (op === "get_book") return api(op, args);
+      if (args.action === "download") {
+        starts++;
+        args.progress.onmessage({ phase: "importing" });
+        return new Promise((resolve) => (finish = resolve));
+      }
+      if (args.action === "editions" && args.items[0].url === edition.url)
+        return Promise.resolve({ items: [{ book_id: 6 }] });
+      throw Error("Unexpected lookup");
+    },
+    "https://library.invalid",
+    edition,
+    (sample) => phases.push(sample.phase),
+  );
+  const receipt = await Promise.race([transfer, pause(5000)]);
+  if (
+    receipt?.book?.book_id !== 6 ||
+    starts !== 1 ||
+    phases.join() !== "importing"
+  )
+    throw Error("Lost import completion or repeated download");
+  finish({ book_id: 6 });
   const art = artwork();
   let frames = 0;
   const shelf = (name) => find('.sidebar [data-shelf="' + name + '"]');
@@ -470,8 +501,20 @@ async function run() {
     attributes: true,
     attributeFilter: ["inert"],
   });
-  find(card).click();
-  await pause(600);
+  // On macOS, a busy WebKit fetch queue must not hold up local reads.
+  const originalFetch = window.fetch;
+  try {
+    if (navigator.platform.startsWith("Mac"))
+      window.fetch = async (url, init) => {
+        if (String(url).startsWith("ipc:")) await pause(6000);
+        return originalFetch(url, init);
+      };
+    find(card).click();
+    await until(() => find(".reader article [data-x]"), "First open stalled");
+    await pause(600);
+  } finally {
+    window.fetch = originalFetch;
+  }
   watch.disconnect();
   if (toolbarFlashed || !find(".immersed") || !find(".reader header")?.inert)
     throw Error("Reader did not start immersed");

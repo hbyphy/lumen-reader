@@ -529,7 +529,7 @@ export default function Online({
       </button>
     ) : (
       openButton(row?.bookId || b.book_id) ||
-        (row?.bookId && row.error ? <small>已入库</small> : null) ||
+        (row?.bookId ? <small>已入库</small> : null) ||
         (supported ? (
           <button
             className="primary"
