@@ -1,5 +1,6 @@
 use lumen_core::Library;
 use serde_json::Value;
+use tauri::Manager;
 
 #[cfg(target_os = "macos")]
 mod account;
@@ -168,6 +169,25 @@ fn open_web(url: String) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     Ok(())
 }
+#[cfg(target_os = "macos")]
+fn remember_frame(window: &tauri::WebviewWindow) {
+    use objc2_app_kit::{NSWindow, NSWindowFrameAutosaveName};
+
+    let Ok(ptr) = window.ns_window() else { return };
+    // Keep test and alternate libraries separate from the normal window.
+    let mut name = String::from("LumenMain");
+    if let Some(home) = std::env::var_os("LUMEN_HOME") {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut hash = DefaultHasher::new();
+        home.hash(&mut hash);
+        name.push_str(&format!("-{:x}", hash.finish()));
+    }
+    let key = NSWindowFrameAutosaveName::from_str(&name);
+    // SAFETY: setup runs on the main thread and Tauri owns the live window.
+    let native = unsafe { &*ptr.cast::<NSWindow>() };
+    native.setFrameAutosaveName(&key);
+}
+
 fn main() {
     let builder = tauri::Builder::default();
     // Keep local JSON commands off WebKit's fetch queue on macOS. Progress,
@@ -175,6 +195,14 @@ fn main() {
     #[cfg(target_os = "macos")]
     let builder = builder.invoke_system(include_str!("native-ipc.js"));
     builder
+        .setup(|app| {
+            if let Some(window) = app.get_webview_window("main") {
+                #[cfg(target_os = "macos")]
+                remember_frame(&window);
+                window.show()?;
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             run,
             choose,
