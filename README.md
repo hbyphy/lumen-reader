@@ -113,9 +113,9 @@
 
 **Z-Library**　打开 **书源管理** 可修改或停用预填的公开站点，也可清空地址后点 **移除站点**。请先核对域名，只使用自己信任的站点。不要填入个人链接、密码或令牌。
 
-- 在 **在线书库 → 书源管理 → Z-Library → 登录账号** 中使用网站自己的登录表单。登录页在主窗口中展开，识别到已登录后自动返回。也可以点 **完成** 或按 Esc 返回。未识别出账号状态时，以站点页面为准。
+- 在 **在线书库 → 书源管理 → Z-Library → 登录账号** 中使用网站自己的登录表单。登录页在主窗口中展开，识别到已登录后自动返回。也可以点 **完成** 或按 Esc 返回。账号旁会显示登录状态。若显示 **状态待确认** 或 **上次已登录**，可以点旁边的刷新按钮重新确认，无需清除登录数据。
 - 搜书复用该站点的 WebKit 会话。macOS 14 及以上使用独立的站点数据存储，登录有效期由站点决定。旧版 macOS 和显式指定 LUMEN_HOME 的环境仅在当前会话保留登录。**退出登录** 或 **清除登录数据** 会清除此域名在 Lumen 中的站点数据，不影响系统浏览器。换域名不会迁移账号。
-- 搜索结果按书名和作者归并，展开 **版本** 可比较不同来源、语言、年份和格式。站点要求验证或页面变动时，可在书源管理里检查站点并返回搜书页，单独 **重试** 该源。其余书源仍能使用。
+- 搜索结果按书名和作者归并。滚动到附近时按需加载公开封面，缺图时显示格式或书本图标。展开 **版本** 可比较不同来源、语言、年份和格式。站点要求验证或页面变动时，可在书源管理里检查站点并返回搜书页，单独 **重试** 该源。其余书源仍能使用。
 - 仅在有权获取图书时使用 **下载并入库**。支持站点提供的同域直链 EPUB 和 TXT，文件大小须明确且不超过 64 MiB。跨域下载、部分站点的验证流程和其他格式暂不支持。入库后可点 **开始阅读**。已下载的文件也可以直接拖入窗口。
 - **下载管理** 显示本次会话中从在线书库直接下载或经该页文件选择器导入的记录。清除记录会保留本地图书。点右上角 **本地书库** 可返回全部图书。
 
@@ -197,7 +197,7 @@ cargo test --workspace --locked
 python3 tests/protocol.py release
 python3 tests/comics.py --check release/lumen
 python3 tests/large.py release/lumen
-clang -fobjc-arc -fblocks -framework WebKit -framework AppKit tests/webkit.m -o target/webkit-test
+clang -fobjc-arc -fblocks -framework WebKit -framework AppKit -framework ImageIO desktop/src/Covers.m tests/webkit.m -o target/webkit-test
 target/webkit-test
 ./scripts/test-ui.sh
 ```

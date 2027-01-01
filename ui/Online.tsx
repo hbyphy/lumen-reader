@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   UserRound,
+  RefreshCw,
   BookOpen,
   ChevronDown,
   Download,
@@ -88,39 +89,51 @@ function SiteSettings({
 }) {
   const [account, setAccount] = useState<Account>();
   const [confirm, ask] = useState(false);
+  const [draft, edit] = useState(site.site);
+  const [error, fail] = useState("");
+  const [busy, wait] = useState(false);
+  const [checking, check] = useState(false);
+  const request = useRef(0);
   useEffect(() => {
-    let active = true;
+    const turn = ++request.current;
     setAccount(undefined);
     ask(false);
+    check(false);
     if (site.enabled)
       api("source_zlibrary", { action: "status", site: site.site })
         .then((result) => {
-          if (active) setAccount(result as Account);
+          if (turn !== request.current) return;
+          setAccount(result as Account);
+          if (result.recheck) session("verify", true);
         })
         .catch(() => {
           /* Stateless HTTP platforms have no WebKit session. */
         });
     return () => {
-      active = false;
+      request.current++;
     };
   }, [site.site, site.enabled]);
-  async function session(action: "account" | "logout") {
+  async function session(
+    action: "account" | "logout" | "verify",
+    silent = false,
+  ) {
+    const turn = ++request.current;
+    check(action === "verify");
     fail("");
-    wait(true);
+    wait(action !== "verify");
     ask(false);
     try {
-      setAccount(
-        (await api("source_zlibrary", { action, site: site.site })) as Account,
-      );
+      const result = await api("source_zlibrary", { action, site: site.site });
+      if (turn === request.current) setAccount(result as Account);
     } catch (e) {
-      fail(String(e));
+      if (!silent && turn === request.current) fail(String(e));
     } finally {
-      wait(false);
+      if (turn === request.current) {
+        wait(false);
+        check(false);
+      }
     }
   }
-  const [draft, edit] = useState(site.site);
-  const [error, fail] = useState("");
-  const [busy, wait] = useState(false);
   async function save(enabled: boolean, address: string) {
     wait(true);
     fail("");
@@ -193,17 +206,35 @@ function SiteSettings({
             <div className="site-account row flex-wrap">
               <UserRound />
               <div className="grow">
-                <span>
-                  {confirm
-                    ? "清除此站点在 Lumen 中的登录数据？"
-                    : account.status === "signed"
-                      ? "已登录"
-                      : account.status === "guest"
-                        ? "未登录"
-                        : account.status === "saved"
-                          ? "上次已登录"
-                          : "Z-Library 账号"}
-                </span>
+                <div className="row account-state" role="status">
+                  {confirm ? (
+                    "清除此站点在 Lumen 中的登录数据？"
+                  ) : (
+                    <>
+                      <span>Z-Library 账号</span>
+                      <span
+                        className={account.status === "signed" ? "signed" : ""}
+                      >
+                        {checking
+                          ? "正在确认…"
+                          : {
+                              signed: "已登录",
+                              guest: "未登录",
+                              saved: "上次已登录",
+                              unknown: "状态待确认",
+                            }[account.status]}
+                      </span>
+                      <button
+                        title="刷新登录状态"
+                        aria-label="刷新登录状态"
+                        disabled={checking || busy || draft !== site.site}
+                        onClick={() => session("verify")}
+                      >
+                        <RefreshCw />
+                      </button>
+                    </>
+                  )}
+                </div>
                 {!confirm && !account.persistent && (
                   <small>登录仅在本次使用期间有效</small>
                 )}
@@ -265,6 +296,61 @@ function SiteSettings({
         </button>
       </section>
     </>
+  );
+}
+
+// Keep edition URLs inside the catalog. The WebView never loads remote
+// images directly, and only asks for thumbnails near the visible rows.
+function OnlineCover({
+  site,
+  book,
+  tags,
+}: {
+  site: string;
+  book?: Edition;
+  tags: string[];
+}) {
+  const node = useRef<HTMLSpanElement>(null);
+  const [image, setImage] = useState(book?.thumbnail);
+  const url = book?.has_cover ? book.url : "";
+  useEffect(() => {
+    const target = node.current;
+    if (!target || !url || !site || image) return;
+    let active = true;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        observer.disconnect();
+        api("source_zlibrary", { action: "cover", site, url })
+          .then((result) => {
+            if (
+              active &&
+              result.thumbnail?.startsWith("data:image/jpeg;base64,/9j/")
+            )
+              setImage(result.thumbnail);
+          })
+          .catch(() => {
+            /* Retain the format badge if the image is unavailable. */
+          });
+      },
+      { rootMargin: "220px 0px" },
+    );
+    observer.observe(target);
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
+  }, [site, url, image]);
+  return (
+    <span ref={node} className="online-spine" aria-hidden="true">
+      {image ? (
+        <img src={image} alt="" onError={() => setImage(undefined)} />
+      ) : tags.length === 1 ? (
+        tags[0]
+      ) : (
+        <BookOpen />
+      )}
+    </span>
   );
 }
 
@@ -738,8 +824,10 @@ export default function Online({
                 {rows.map(([key, versions]) => {
                   const { book: b, source } = versions[0];
                   const multiple = versions.length > 1;
-                  const cover = versions.find((v) => v.book.thumbnail)?.book
-                    .thumbnail;
+                  const cover =
+                    versions.find((v) => v.book.thumbnail)?.book ||
+                    versions.find((v) => v.source.id === Z && v.book.has_cover)
+                      ?.book;
                   const failure = downloads.rows.find(
                     (r) => r.id === b.url,
                   )?.error;
@@ -752,13 +840,12 @@ export default function Online({
                   return (
                     <article key={key} className="online-book">
                       <div className="row">
-                        {cover ? (
-                          <img className="online-spine" src={cover} alt="" />
-                        ) : (
-                          <span className="online-spine" aria-hidden="true">
-                            {tags.length === 1 ? tags[0] : <BookOpen />}
-                          </span>
-                        )}
+                        <OnlineCover
+                          key={cover?.url || key}
+                          site={site.site}
+                          book={cover}
+                          tags={tags}
+                        />
                         <div className="grow min-w-0">
                           <strong>{b.name}</strong>
                           <small>

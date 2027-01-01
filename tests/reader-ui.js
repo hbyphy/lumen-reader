@@ -205,6 +205,11 @@ async function run() {
     () => find(".site-account .account-login:enabled"),
     "Account login belongs to source settings",
   );
+  if (
+    !find('[aria-label="刷新登录状态"]:enabled') ||
+    !find(".account-state")?.innerText.includes("状态待确认")
+  )
+    throw Error("Missing honest initial account status or refresh");
   await type(zSite, "https://example.org/login?token=test");
   if (!find(".account-login:disabled"))
     throw Error("Account login on edited address");

@@ -161,7 +161,7 @@ fn save(db: &mut Library, name: &str, format: &str, data: &[u8], header: &str) -
     match format {
         "EPUB" => ensure!(
             data.starts_with(b"PK\x03\x04"),
-            "站点未返回 EPUB，请检查账号或所选版本"
+            "下载内容不是有效的 EPUB 文件"
         ),
         "TXT" => {
             let start = String::from_utf8_lossy(&data[..data.len().min(1024)]);
@@ -172,7 +172,7 @@ fn save(db: &mut Library, name: &str, format: &str, data: &[u8], header: &str) -
                         .trim_start()
                         .starts_with(['<', '{', '['])
                     && !start.contains('\0'),
-                "站点未返回纯文本，请检查账号或所选版本"
+                "下载内容不是可导入的纯文本"
             );
         }
         _ => bail!("仅支持直接获取 EPUB 和 TXT"),
@@ -246,6 +246,9 @@ fn editions(db: &Library, base: &Url, rows: &Value) -> Result<Value> {
            "format":clean(s(row,"format")).to_ascii_uppercase()});
         for field in ["author", "language", "year", "isbn", "publisher", "size"] {
             v[field] = json!(clean(s(row, field)));
+        }
+        if row["has_cover"] == true {
+            v["has_cover"] = json!(true);
         }
         let thumb = s(row, "thumbnail");
         if thumb.len() < 32 * 1024 && thumb.starts_with("data:image/jpeg;base64,/9j/") {
@@ -326,7 +329,7 @@ pub(super) fn run(db: &mut Library, a: &Value) -> Result<Value> {
                     .split('/')
                     .take(3)
                     .eq(detail.path().split('/').take(3)),
-                "详情已跳转，请检查账号或所选版本"
+                "详情页已跳转，无法确认所选版本"
             );
             let link = download_link(&url, &page)?;
             checked_site(db, a)?;

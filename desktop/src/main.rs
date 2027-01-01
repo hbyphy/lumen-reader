@@ -15,7 +15,7 @@ async fn run(window: tauri::WebviewWindow, op: String, args: Value) -> Result<Va
         if op == "source_zlibrary"
             && matches!(
                 args["action"].as_str(),
-                Some("account" | "status" | "logout" | "search" | "download")
+                Some("account" | "status" | "verify" | "cover" | "logout" | "search" | "download")
             )
         {
             return account::run(&window, &mut lib, args);

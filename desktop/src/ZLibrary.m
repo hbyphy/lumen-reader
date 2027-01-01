@@ -2,8 +2,12 @@
 // Plain WebKit views have no Tauri scripts, message handlers or file access.
 #import <AppKit/AppKit.h>
 #import <WebKit/WebKit.h>
+#import "Covers.h"
+
+static BOOL existingProfile;
 
 static WKWebsiteDataStore *profile(NSURL *home, BOOL ephemeral) {
+    existingProfile = NO;
     if (@available(macOS 14.0, *)) {
         if (!ephemeral) {
             // A dedicated, random profile per configured domain. The defaults
@@ -12,6 +16,7 @@ static WKWebsiteDataStore *profile(NSURL *home, BOOL ephemeral) {
             NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
             NSString *saved = [defaults stringForKey:key];
             NSUUID *identifier = saved ? [[NSUUID alloc] initWithUUIDString:saved] : nil;
+            existingProfile = identifier != nil;
             if (!identifier) {
                 identifier = NSUUID.UUID;
                 [defaults setObject:identifier.UUIDString forKey:key];
@@ -56,7 +61,8 @@ static void respond(Reply reply, NSDictionary *value) {
 
 static WKWebsiteDataStore *session;
 static NSString *host, *status;
-static LumenSite *login, *search, *download;
+static LumenSite *login, *search, *download, *verification;
+static LumenCovers *covers;
 static BOOL clearing;
 static const long long limit = 64 * 1024 * 1024;
 
@@ -95,6 +101,7 @@ static NSDictionary *state(void) {
     if (self == login) login = nil;
     if (self == search) search = nil;
     if (self == download) download = nil;
+    if (self == verification) verification = nil;
     respond(reply, value);
 }
 
@@ -106,7 +113,24 @@ static NSDictionary *state(void) {
     }
 }
 
-- (void)done:(id)sender { [self finish:state()]; }
+- (void)done:(id)sender {
+    // A click on Done can precede the next account poll.
+    if ([sender isKindOfClass:NSNotification.class] || !sameSite(self.web.URL)) {
+        [self finish:state()];
+        return;
+    }
+    NSUInteger generation = self.generation;
+    [self.web evaluateJavaScript:self.script inFrame:nil inContentWorld:WKContentWorld.defaultClientWorld
+        completionHandler:^(id info, NSError *error) {
+        if (self == login && generation == self.generation && sameSite(self.web.URL) &&
+            !error && [info isKindOfClass:NSDictionary.class]) observe(info[@"status"]);
+        [self finish:state()];
+    }];
+    __weak LumenSite *weak = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC),dispatch_get_main_queue(),^{
+        [weak finish:state()];
+    });
+}
 - (void)refresh:(id)sender {
     if (sameSite(self.web.URL)) [self.web reload];
     else [self.web loadRequest:[NSURLRequest requestWithURL:self.target]];
@@ -188,14 +212,27 @@ static NSDictionary *state(void) {
     [self fail:@"站点加载中断，请重试"];
 }
 
-- (void)downloadFile:(NSURL *)url {
-    NSString *prefix = [NSString stringWithFormat:@"/dl/%@/", self.target.pathComponents[2]];
-    if (!sameSite(url) || ![url.path hasPrefix:prefix]) {
-        [self fail:@"该版本没有可用的站内下载链接"];
+- (BOOL)validDownload:(NSURL *)url primary:(BOOL)primary {
+    if (!sameSite(url) || url.fragment || url.absoluteString.length > 4096 ||
+        self.target.pathComponents.count < 3) return NO;
+    NSString *path = [NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO].percentEncodedPath;
+    NSString *expected = [@"/dl/" stringByAppendingString:self.target.pathComponents[2]];
+    if ([path hasPrefix:[expected stringByAppendingString:@"/"]] || [path isEqual:expected]) return YES;
+    // Only the primary control on the verified edition page may supply a
+    // distinct short download code. Never infer a URL from the edition ID.
+    return primary && [path rangeOfString:@"^/dl/[A-Za-z0-9_-]{8,64}/?$"
+        options:NSRegularExpressionSearch].location != NSNotFound;
+}
+
+- (void)downloadFile:(NSURL *)url primary:(BOOL)primary {
+    if (![self validDownload:url primary:primary]) {
+        [self fail:@"未找到与此版本匹配的站内下载链接"];
         return;
     }
     self.downloading = YES;
-    [self.web startDownloadUsingRequest:[NSURLRequest requestWithURL:url] completionHandler:^(WKDownload *file) {
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
+    [request setValue:self.target.absoluteString forHTTPHeaderField:@"Referer"];
+    [self.web startDownloadUsingRequest:request completionHandler:^(WKDownload *file) {
         if (!self.reply) { [file cancel:nil]; return; }
         self.transfer = file;
         file.delegate = self;
@@ -205,7 +242,7 @@ static NSDictionary *state(void) {
 - (BOOL)expectedPage {
     NSURL *url = self.web.URL;
     if (!sameSite(url)) return NO;
-    if (self.panel) return YES;
+    if (self.panel || self == verification) return YES;
     if (self == search) return [url.path hasPrefix:@"/s/"];
     return [url.path hasPrefix:@"/book/"] && url.pathComponents.count >= 3 &&
         [url.pathComponents[2] isEqual:self.target.pathComponents[2]];
@@ -223,8 +260,18 @@ static NSDictionary *state(void) {
         if (!self.reply || generation != self.generation || ![self expectedPage]) return;
         NSDictionary *info = !error && [value isKindOfClass:NSDictionary.class] ? value : @{};
         NSString *observed = info[@"status"];
-        observe(observed);
-        if (self.panel) {
+        // A late background response must not overwrite an interactive login.
+        if (!login || self == login) observe(observed);
+        if (self == verification) {
+            if ([observed isEqual:@"signed"] || [observed isEqual:@"guest"]) {
+                [self finish:state()];
+                return;
+            }
+            if (attempt >= 10) {
+                [self fail:@"暂时无法确认登录状态，请查看站点页面"];
+                return;
+            }
+        } else if (self.panel) {
             if ([observed isEqual:@"guest"]) {
                 self.returnOnLogin = YES;
                 // A user explicitly requested login. Activate only the site's own
@@ -244,15 +291,18 @@ static NSDictionary *state(void) {
                 [NSString stringWithFormat:@"%@   ·   已登录",host] : self.target.absoluteString;
         } else if (self == search && info[@"items"]) {
             NSMutableDictionary *reply = [state() mutableCopy];
-            reply[@"items"] = info[@"items"];
+            if (!covers) covers = [LumenCovers new];
+            reply[@"items"] = [covers registerItems:info[@"items"] site:self.target];
             [self finish:reply];
             return;
         } else if (self == download && info[@"link"]) {
-            [self downloadFile:[NSURL URLWithString:info[@"link"]]];
+            [self downloadFile:[NSURL URLWithString:info[@"link"]] primary:[info[@"primary"] boolValue]];
             return;
         } else if (attempt >= 6 && (!self.web.loading || attempt >= 28)) {
-            [self fail:self == search ? @"未能识别结果，请检查站点或在书源管理中完成验证" :
-                @"无法获取此版本，请检查账号权限或选择其他版本"];
+            if (self == search) [self fail:@"未能识别结果，请检查站点或在书源管理中完成验证"];
+            else if ([info[@"challenge"] boolValue]) [self fail:@"站点要求验证，请在书源管理中打开账号页面"];
+            else if ([info[@"needsLogin"] boolValue]) [self fail:@"站点要求登录，请在书源管理中登录后重试"];
+            else [self fail:@"此版本的详情页未提供可识别的站内下载入口"];
             return;
         }
         __weak LumenSite *weak = self;
@@ -276,10 +326,19 @@ static NSDictionary *state(void) {
 - (void)download:(WKDownload *)file decideDestinationUsingResponse:(NSURLResponse *)response
         suggestedFilename:(NSString *)name completionHandler:(void (^)(NSURL *))done {
     long long size = response.expectedContentLength;
-    if (!self.reply || !sameSite(response.URL) || size <= 0 || size > limit ||
-        ([response isKindOfClass:NSHTTPURLResponse.class] && ((NSHTTPURLResponse *)response).statusCode != 200)) {
+    NSInteger code = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
+    NSString *reason = nil;
+    if (!sameSite(response.URL)) reason = @"此版本需要跨站下载，暂不支持";
+    else if (code == 401) reason = @"站点要求登录，请在书源管理中登录后重试";
+    else if (code == 403) reason = @"站点拒绝了下载请求（403），请在书源管理中检查站点验证";
+    else if (code == 429) reason = @"站点限制了请求频率，请稍后再试";
+    else if (code != 200) reason = [NSString stringWithFormat:@"站点未返回文件（HTTP %ld）",(long)code];
+    else if ([response.MIMEType isEqual:@"text/html"]) reason = @"站点返回了网页，请在书源管理中检查是否需要验证";
+    else if (size > limit) reason = @"文件超过 64 MiB";
+    else if (size <= 0) reason = @"站点未提供有效的文件大小，暂时无法直接入库";
+    if (!self.reply || reason) {
         done(nil);
-        [self fail:size > limit ? @"文件超过 64 MiB" : @"无法确认文件大小或下载权限"];
+        if (reason) [self fail:reason];
         return;
     }
     self.mime = response.MIMEType ?: @"";
@@ -291,12 +350,15 @@ static NSDictionary *state(void) {
 }
 - (void)download:(WKDownload *)file didFailWithError:(NSError *)error resumeData:(NSData *)data {
     self.transfer = nil;
-    [self fail:@"下载未完成，请检查网络或账号权限"];
+    [self fail:@"下载中断，请检查网络后重试"];
 }
 @end
 
 void lumen_account_close(void) {
     NSDictionary *cancelled = @{@"error":@"站点已更改，操作已取消"};
+    [verification finish:cancelled];
+    [covers close];
+    covers = nil;
     [login finish:cancelled];
     [search finish:cancelled];
     [download finish:cancelled];
@@ -322,8 +384,21 @@ void lumen_site_request(NSWindow *window, const char *payload, Reply reply) {
         session = profile(home,[input[@"ephemeral"] boolValue]);
         if (session.persistent && [NSUserDefaults.standardUserDefaults boolForKey:statusKey()]) status = @"saved";
     }
-    if ([action isEqual:@"status"]) { respond(reply,state()); return; }
+    if ([action isEqual:@"status"]) {
+        NSMutableDictionary *result = [state() mutableCopy];
+        result[@"recheck"] = @(existingProfile && (!status || [status isEqual:@"saved"]));
+        respond(reply,result);
+        return;
+    }
+    if ([action isEqual:@"cover"]) {
+        if (!covers) { respond(reply,@{}); return; }
+        [covers thumbnailForPage:input[@"coverPage"] completion:^(NSString *jpeg) {
+            respond(reply,@{@"thumbnail":jpeg});
+        }];
+        return;
+    }
     if ([action isEqual:@"logout"]) {
+        [verification finish:@{@"error":@"已退出"}];
         clearing = YES;
         [login finish:@{@"error":@"已退出"}];
         [search finish:@{@"error":@"已退出"}];
@@ -343,8 +418,13 @@ void lumen_site_request(NSWindow *window, const char *payload, Reply reply) {
     task.script = [NSString stringWithFormat:@"%@\nlumenCatalog('%@')", input[@"script"], action];
     if ([action isEqual:@"account"]) {
         if (login) { respond(reply,@{@"error":@"登录页已打开"}); return; }
+        [verification finish:state()];
         task.returnOnLogin = ![status isEqual:@"signed"] && ![status isEqual:@"saved"];
         login = task;
+    } else if ([action isEqual:@"verify"]) {
+        if (login) { respond(reply,state()); return; }
+        [verification finish:state()];
+        verification = task;
     } else if ([action isEqual:@"search"]) {
         [search finish:@{@"error":@"已开始新的搜索"}];
         search = task;
@@ -362,7 +442,7 @@ void lumen_site_request(NSWindow *window, const char *payload, Reply reply) {
         [task showIn:window];
     } else {
         __weak LumenSite *weak = task;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(task == search ? 25 : 90)*NSEC_PER_SEC),
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(task == verification ? 10 : task == search ? 25 : 90)*NSEC_PER_SEC),
             dispatch_get_main_queue(), ^{ [weak fail:@"站点响应超时，请重试"]; });
     }
     [task.web loadRequest:[NSURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:20]];

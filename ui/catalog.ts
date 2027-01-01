@@ -8,6 +8,7 @@ export type Edition = Entry & {
   isbn?: string;
   book_id?: number;
   thumbnail?: string;
+  has_cover?: boolean;
 };
 export type Group = { source: Source; items?: Edition[]; error?: string };
 export const fields = { format: "格式", language: "语言", publisher: "出版社" };

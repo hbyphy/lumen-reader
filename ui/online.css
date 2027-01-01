@@ -275,3 +275,38 @@
     display: none;
   }
 }
+.online-spine img {
+  width: 50px;
+  height: 68px;
+  max-width: none;
+  object-fit: cover;
+}
+.online-book .online-spine {
+  height: 68px;
+}
+.site-account .account-state {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.site-account .account-state span + span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.site-account .account-state span.signed {
+  color: var(--main);
+  background: var(--tint);
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+.site-account .account-state button:not(.primary) {
+  padding: 5px;
+  background: none;
+  color: var(--muted);
+}
+.site-account .account-state button:hover {
+  color: var(--main);
+}
+.site-account .account-state button svg {
+  width: 14px;
+  height: 14px;
+}

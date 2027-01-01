@@ -73,9 +73,14 @@ pub fn run(window: &tauri::WebviewWindow, lib: &mut Library, args: Value) -> Res
         json!({
             "action":action, "home":args["site"], "url":target["url"],
             "ephemeral":std::env::var_os("LUMEN_HOME").is_some(),
-            "destination":path, "script":include_str!("catalog.js")
+            "destination":path,
+            "coverPage":if action=="cover" {args["url"].as_str().unwrap_or_default()} else {""},
+            "script":if matches!(action,"cover"|"status"|"logout") {""} else {include_str!("catalog.js")}
         }),
     )?;
+    if action == "cover" {
+        return Ok(json!({"thumbnail":reply["thumbnail"]}));
+    }
     if let Some(path) = path {
         let mut data = Vec::new();
         std::fs::File::open(path)
@@ -96,6 +101,7 @@ pub fn run(window: &tauri::WebviewWindow, lib: &mut Library, args: Value) -> Res
     };
     result["status"] = reply["status"].clone();
     result["persistent"] = reply["persistent"].clone();
+    result["recheck"] = reply["recheck"].clone();
     Ok(result)
 }
 

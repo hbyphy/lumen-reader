@@ -1,5 +1,5 @@
 // Offline macOS smoke test. No displayed window, network login or real profile.
-// clang -fobjc-arc -fblocks -framework WebKit -framework AppKit tests/webkit.m -o target/webkit-test
+// clang -fobjc-arc -fblocks -framework WebKit -framework AppKit -framework ImageIO desktop/src/Covers.m tests/webkit.m -o target/webkit-test
 #import "../desktop/src/ZLibrary.m"
 
 static void check(BOOL ok, NSString *label) {
@@ -55,7 +55,9 @@ int main(void) {
         [login.web loadHTMLString:@"<a data-action='login'>Log In</a>" baseURL:site];
         waitUntil(^BOOL{ return [status isEqual:@"guest"]; });
         check(!result,@"Opening the site does not mark it signed in");
-        [login.web loadHTMLString:@"<a href='/logout'>Log Out</a>" baseURL:site];
+        [login.web loadHTMLString:
+            @"<header><span class='navigation-notifications'>2</span><i class='avatar-icon'>A</i></header>"
+              "<div hidden><a href='/logout'>Log Out</a></div>" baseURL:site];
         waitUntil(^BOOL{ return result != nil; });
         check(!login && [result[@"status"] isEqual:@"signed"], @"Return after login");
 
@@ -68,14 +70,52 @@ int main(void) {
         search.script = [script stringByAppendingString:@"\nlumenCatalog('search')"];
         [search.web loadHTMLString:
             @"<z-bookcard href='/book/abC1234Xyz/sea?q=drop' extension='epub' language='中文'>"
+             "<img data-src='https://covers.cdn-zlib.sk/covers100/aa/01.jpg'>"
              "<span slot='title'>海港</span><span slot='author'>甲</span></z-bookcard>"
              "<z-bookcard href='https://other.example.org/book/9' title='Remote'></z-bookcard>"
-             "<z-bookcard href='/book/9' title='夜航' extension='txt'></z-bookcard>"
+             "<z-bookcard href='/book/9' title='夜航' extension='txt'>"
+             "<img data-src='https://another.example.org/covers100/aa/02.jpg'></z-bookcard>"
             baseURL:search.target];
         waitUntil(^BOOL{ return result != nil; });
         check([result[@"items"] count]==2 && [result[@"items"][0][@"name"] isEqual:@"海港"] &&
             [result[@"items"][0][@"url"] isEqual:@"/book/abC1234Xyz/sea"] &&
             [result[@"items"][0][@"author"] isEqual:@"甲"], @"Mixed catalog and query stripping");
+
+        check([result[@"items"][0][@"has_cover"] boolValue] && !result[@"items"][0][@"cover"] &&
+              !result[@"items"][1][@"has_cover"], @"Only allowlisted covers, no remote URL in response");
+        NSArray *rejected = [covers registerItems:@[
+            @{@"url":@"/book/1", @"cover":@"https://cdn-zlib.sk.example.org/covers100/a.jpg"},
+            @{@"url":@"/book/2", @"cover":@"https://cdn.cdn-zlib.sk/covers100/a.jpg?private=1"},
+            @{@"url":@"/book/3", @"cover":@"https://catalog.example.org/other/a.png"},
+            @{@"url":@"/book/4", @"cover":@"https://cdn.cdn-zlib.sk/covers100/a.svg"},
+            @{@"url":@"/book/5", @"cover":@"http://cdn.cdn-zlib.sk/covers100/a.png"}] site:site];
+        for (NSDictionary *item in rejected) check(!item[@"has_cover"],@"Reject invalid cover URL");
+
+        // Verify the real adapter against a local fixture. Never follow a download.
+        LumenSite *book = [LumenSite new];
+        book.target = [NSURL URLWithString:@"https://catalog.example.org/book/abc456XYZ1/sea"];
+        book.web = [[WKWebView alloc] initWithFrame:NSMakeRect(0,0,900,680) configuration:config];
+        [book.web loadHTMLString:
+            @"<a href='/dl/unrelated1'>other</a>"
+              "<div class='book-actions-buttons'>"
+              "<a href='https://other.example.org/dl/foreign123' class='dlButton'>external</a>"
+              "<a href='/dl/otherCODE2?format=epub' class='dlButton addDownloadedBook'>download</a></div>"
+            baseURL:book.target];
+        waitUntil(^BOOL{ return book.web.URL && !book.web.loading; });
+        result = nil;
+        [book.web evaluateJavaScript:[script stringByAppendingString:@"\nlumenCatalog('download')"]
+            inFrame:nil inContentWorld:WKContentWorld.defaultClientWorld completionHandler:^(id value, NSError *error){
+            result = value;
+        }];
+        waitUntil(^BOOL{ return result != nil; });
+        NSURL *file=[NSURL URLWithString:result[@"link"]];
+        check([file.path isEqual:@"/dl/otherCODE2"] && [file.query isEqual:@"format=epub"] &&
+            [book validDownload:file primary:[result[@"primary"] boolValue]], @"Opaque download code");
+        check(![book validDownload:file primary:NO] &&
+            ![book validDownload:[NSURL URLWithString:@"https://other.example.org/dl/otherCODE2"] primary:YES] &&
+            ![book validDownload:[NSURL URLWithString:@"https://catalog.example.org/dl/wrong1234/extra"] primary:YES] &&
+            [book validDownload:[NSURL URLWithString:@"https://catalog.example.org/dl/abc456XYZ1/file"] primary:NO],
+            @"Unrelated, cross-site and legacy download paths");
 
         result = nil;
         lumen_site_request(win,"{\"home\":\"https://catalog.example.org\",\"url\":\"https://catalog.example.org/\","
@@ -84,6 +124,6 @@ int main(void) {
         check([result[@"status"] isEqual:@"guest"], @"Logout");
         lumen_account_close();
         check(!session && !login && !search, @"Release session");
-        NSLog(@"PASS inline account, status, catalog and logout");
+        NSLog(@"PASS inline account, avatar, catalog, covers, download routes and logout");
     }
 }
